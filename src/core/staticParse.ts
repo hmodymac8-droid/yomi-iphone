@@ -183,7 +183,16 @@ export function parseSeriesMeta(html: string, pageUrl: string): { title: string;
     t.replace(/\s+[-–|]\s+(read|watch|online|free|manga|manhwa|manhua|webtoon).*$/i, '').replace(/\s*\|\s*[^|]+$/, '').trim()
   const h1 = $('h1').first().text().trim().replace(/\s+/g, ' ')
   const title = h1 && h1.length < 150 ? h1 : clean(meta('og:title') || $('title').first().text())
-  return { title, cover: abs(meta('og:image'), pageUrl) }
+  let cover = abs(meta('og:image'), pageUrl)
+  if (!cover) {
+    // no preview picture: the cover on the page itself (the usual theme boxes, or the picture named like the series)
+    const same = (a: string): boolean => a.trim().toLowerCase() === title.toLowerCase()
+    const img = $('.summary_image img, .thumbook .thumb img, .seriestuheader img, img[itemprop="image"]')
+      .add($('img').filter((_, el) => title !== '' && same($(el).attr('alt') ?? '')))
+      .first()
+    if (img.length) cover = imgUrl(img, pageUrl)
+  }
+  return { title, cover }
 }
 
 export function parseSeries(

@@ -11,3 +11,4 @@ out
 dist-web
 .env.local
 .wrangler
+web-data

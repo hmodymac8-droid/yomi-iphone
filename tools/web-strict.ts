@@ -5,9 +5,14 @@
  *
  *   npm run test:sites -- [site id ...]                          from this computer
  *   WORKER_URL=https://... ORIGIN=https://... npm run test:sites -- [site id ...]   through the real Worker
+ *   CANDIDATES=found.json npm run test:sites                     the sites tools/web-find.ts found instead
+ *
+ * Each series' name and cover (what the catalog shows) are checked too: the cover must load, the name must not be the
+ * address with its spaces missing. "needs referrer" means the pictures only load through the Worker.
  */
-import { writeFileSync } from 'node:fs'
-import { staticSeries } from '../src/core/series.ts'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { wholeSeries } from '../src/core/wholeSeries.ts'
+import { parseSeriesMeta, upgradeCover } from '../src/core/staticParse.ts'
 import { plainChapter } from '../src/core/chapter.ts'
 import { titleFromUrl } from '../src/core/chapters.ts'
 
@@ -19,7 +24,7 @@ const S = (id: string, base: string, paths: string[], re = RE, ref = false) => (
   ref,
   urls: paths.map((p) => base + p)
 })
-const SITES = [
+const KNOWN = [
   S(
     'webtoonclub-com',
     'https://webtoonclub.com/',
@@ -186,6 +191,17 @@ const SITES = [
   )
 ]
 const only = process.argv.slice(2)
+const SITES: (typeof KNOWN)[number][] = process.env.CANDIDATES
+  ? (
+      JSON.parse(readFileSync(process.env.CANDIDATES, 'utf8')) as {
+        id: string
+        base: string
+        urls: string[]
+      }[]
+    )
+      .filter((c) => c.urls.length > 0)
+      .map((c) => ({ id: c.id, base: c.base, re: RE, ref: false, urls: c.urls }))
+  : KNOWN
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36'
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -226,8 +242,18 @@ const pic = async (u: string, referer?: string) => {
       signal: AbortSignal.timeout(20000),
       headers: { 'User-Agent': UA, Accept: 'image/*', ...(referer ? { Referer: referer } : {}) }
     })
-    const n = (await r.arrayBuffer()).byteLength
-    return r.ok && (r.headers.get('content-type') ?? '').startsWith('image/') && n > 200
+    const b = new Uint8Array(await r.arrayBuffer())
+    const n = b.byteLength
+    const type = r.headers.get('content-type') ?? ''
+    // (a browser also shows a picture sent as "some file", unless the site forbids guessing)
+    const guessed =
+      type.startsWith('binary/') || type === 'application/octet-stream' || type === ''
+        ? !r.headers.get('x-content-type-options') &&
+          ((b[0] === 0xff && b[1] === 0xd8) ||
+            (b[0] === 0x89 && b[1] === 0x50) ||
+            (b[0] === 0x52 && b[8] === 0x57))
+        : false
+    return r.ok && (type.startsWith('image/') || guessed) && n > 200
       ? ''
       : `${r.status} ${(r.headers.get('content-type') ?? '').split(';')[0]} ${n}B`
   } catch (e: any) {
@@ -242,6 +268,8 @@ const check = async (s: (typeof SITES)[number]): Promise<void> => {
     chOk = 0,
     chTried = 0
   const counts: number[] = []
+  let coverOk = 0
+  let needsRef = 0
   const seen = new Map<string, Set<string>>() // picture address -> chapters it appeared in
   for (const url of s.urls) {
     const tag = url.slice(s.base.length).slice(0, 34)
@@ -249,13 +277,20 @@ const check = async (s: (typeof SITES)[number]): Promise<void> => {
       const slug = titleFromUrl(url)
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '')
-      const d = await staticSeries(get, { chapterRe: s.re }, url, slug)
+      const d = await wholeSeries(get, { chapterRe: s.re }, url, slug)
       if (!d || !d.chapters.length) {
         const st = (await get(url)).status
         bad.push(`${tag}: no chapter list (page ${st})`)
         continue
       }
       seriesOk++
+      const m = parseSeriesMeta((await get(url)).html, url)
+      const name = m.title.trim()
+      const cover = m.cover ? await pic(upgradeCover(m.cover), s.ref ? s.base : undefined) : 'none'
+      // (the website tries the smaller original when the bigger one fails)
+      const small = cover && m.cover ? await pic(m.cover, s.ref ? s.base : undefined) : cover
+      if (!small && name.length > 1) coverOk++
+      else bad.push(`${tag}: name "${name.slice(0, 40)}" cover ${small || 'ok'}`)
       const pick =
         d.chapters.length > 1 ? [d.chapters[0], d.chapters[d.chapters.length - 1]] : [d.chapters[0]]
       for (const c of pick) {
@@ -285,7 +320,10 @@ const check = async (s: (typeof SITES)[number]): Promise<void> => {
         const errs: string[] = []
         for (const u of tries) {
           const e = await pic(u, s.ref ? s.base : undefined)
-          if (e) errs.push(e)
+          if (e && !WORKER && !s.ref && !(await pic(u, s.base))) {
+            needsRef++
+            errs.push('needs referrer ' + new URL(u).hostname)
+          } else if (e) errs.push(e)
         }
         if (errs.length)
           bad.push(`${tag} ${c.title}: ${p.length} pages, picture ${errs.join(', ')}`)
@@ -302,6 +340,8 @@ const check = async (s: (typeof SITES)[number]): Promise<void> => {
     id: s.id,
     series: `${seriesOk}/${s.urls.length}`,
     chapters: `${chOk}/${chTried}`,
+    covers: `${coverOk}/${seriesOk}`,
+    needsRef,
     pageCounts: counts.join(','),
     repeated: repeated.slice(0, 4),
     repeatedTotal: repeated.length,
@@ -309,12 +349,19 @@ const check = async (s: (typeof SITES)[number]): Promise<void> => {
   }
   all.push(row)
   console.log(
-    `\n${s.id}: series ${row.series} · chapters ${row.chapters} · pages [${row.pageCounts}]${repeated.length ? ` · REPEATED ${repeated.length}: ${repeated.slice(0, 2).join(' ; ')}` : ''}`
+    `\n${s.id}: series ${row.series} · chapters ${row.chapters} · covers ${row.covers} · pages [${row.pageCounts}]${repeated.length ? ` · REPEATED ${repeated.length}: ${repeated.slice(0, 2).join(' ; ')}` : ''}`
   )
   for (const b of bad) console.log('   - ' + b)
 }
 const todo = SITES.filter((s) => !only.length || only.includes(s.id))
 // through the Worker one at a time (it limits each visitor); from here the sites are separate, so side by side
 if (WORKER) for (const s of todo) await check(s)
-else await Promise.all(todo.map(check))
+else {
+  const queue = [...todo]
+  await Promise.all(
+    Array.from({ length: 15 }, async () => {
+      for (let s = queue.shift(); s; s = queue.shift()) await check(s)
+    })
+  )
+}
 if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify(all, null, 1))

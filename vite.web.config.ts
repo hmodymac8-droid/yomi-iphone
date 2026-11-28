@@ -3,7 +3,7 @@
  *
  *   npm run dev:web     local website on http://localhost:5174 . It answers the two helpers itself, with the real code:
  *                       /api/*      the Worker (web/worker/src/index.ts)
- *                       /rest/v1/*  the catalog, in a local Postgres loaded from your app data copy (YOMI_DATA=<folder>)
+ *                       /rest/v1/*  the catalog, in a local Postgres loaded from what web:crawl collected (web-data/)
  *   npm run build:web   the website, with the real addresses (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_WORKER_URL)
  *
  * The built site carries strict security headers (_headers, for Cloudflare Pages): only its own scripts run, it can't be
@@ -34,28 +34,12 @@ function devHelpers(): Plugin {
         db ??= (async () => {
           const { PGlite } = await import('@electric-sql/pglite')
           const { pg_trgm } = await import('@electric-sql/pglite/contrib/pg_trgm')
-          const { buildWebCatalog } = (await server.ssrLoadModule(
-            resolve(__dirname, 'tools/webCatalog.ts')
+          const { collectedCatalog } = (await server.ssrLoadModule(
+            resolve(__dirname, 'tools/webData.ts')
           )) as unknown as {
-            buildWebCatalog: (
-              cat: unknown,
-              meta: unknown,
-              genres: unknown
-            ) => { sites: object[]; groups: object[] }
+            collectedCatalog: (dir: string) => { sites: object[]; groups: object[] }
           }
-          const dir = process.env.YOMI_DATA ?? ''
-          const read = (f: string): unknown => {
-            try {
-              return JSON.parse(readFileSync(resolve(dir, f), 'utf8'))
-            } catch {
-              return {}
-            }
-          }
-          const c = buildWebCatalog(
-            read('catalog.json'),
-            read('series-meta.json'),
-            read('genre-index.json')
-          )
+          const c = collectedCatalog(process.env.YOMI_DATA ?? resolve(__dirname, 'web-data'))
           const pg = new PGlite({ extensions: { pg_trgm } })
           await pg.exec('create role anon nologin; create role authenticated nologin;')
           await pg.exec(readFileSync('supabase/migrations/20261128000100_web_catalog.sql', 'utf8'))

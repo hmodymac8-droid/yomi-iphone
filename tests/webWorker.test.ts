@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import worker, { allowedPage, allowedPicture, isChapterPiece } from '../web/worker/src/index.ts'
+import worker, {
+  allowedPage,
+  allowedPicture,
+  isChapterPiece,
+  SITES
+} from '../web/worker/src/index.ts'
+import { WEB_SITES } from '../tools/webCatalog.ts'
+import { webFeed } from '../src/core/feed.ts'
+import { pictureSite } from '../src/core/pictureHosts.ts'
 
 const ENV = { ALLOWED_ORIGINS: 'https://read.yomi-reader.workers.dev, http://localhost:5174' }
 const SITE = 'https://ww3.mangafreak.me/Manga/Eleceed'
@@ -187,4 +195,56 @@ test('someone asking too often is slowed down', async () => {
   const third = await go()
   assert.equal(third.status, 429)
   assert.equal(third.headers.get('Retry-After'), '60')
+})
+
+test('pictures have their own limit, so covers never use up the reading', async () => {
+  fakeNet(
+    () =>
+      new Response(new Uint8Array(900), { status: 200, headers: { 'Content-Type': 'image/jpeg' } })
+  )
+  const env = {
+    ...ENV,
+    LIMITER: { limit: async () => ({ success: true }) },
+    IMG_LIMITER: { limit: async () => ({ success: false }) }
+  }
+  const go = (path: string): Promise<Response> =>
+    worker.fetch(
+      new Request('https://w.example' + path, {
+        headers: { Origin: 'https://read.yomi-reader.workers.dev' }
+      }),
+      env
+    )
+  const pic = 'https://cdn.readdetectiveconan.com/file/mangap/1/1.jpg'
+  const img = `/img?u=${encodeURIComponent(pic)}&r=${encodeURIComponent('https://mangapill.com/')}`
+  assert.equal((await go(img)).status, 429)
+  assert.equal((await go(page(SITE))).status, 200)
+})
+
+test('of a data feed, only its series and chapters may be asked for', () => {
+  assert.ok(allowedPage('https://appswat.com/v2/api/v2/series/14050/'))
+  assert.ok(allowedPage('https://appswat.com/v2/api/v2/chapters/?serie=14050&page=1&page_size=200'))
+  assert.equal(allowedPage('https://appswat.com/v2/api/v2/users/'), null)
+  assert.equal(allowedPage('https://appswat.com/admin/'), null)
+  assert.equal(allowedPage('https://appswat.com/v2/api/v2/series/../users/1/'), null)
+  assert.equal(allowedPage('https://appswat.com/v2/api/v2/series/%2e%2e/users/'), null)
+})
+
+test('every site of the catalog can be read by the Worker, and nothing else is listed', () => {
+  const wanted = WEB_SITES.map((s) => new URL(s.feed?.base ?? s.base).hostname).sort()
+  assert.deepEqual(Object.keys(SITES).sort(), wanted)
+  for (const s of WEB_SITES) {
+    const pictures = SITES[new URL(s.feed?.base ?? s.base).hostname].pictures ?? []
+    assert.equal(pictures.length > 0, !!s.imageProxy, s.id)
+    if (s.feed) assert.deepEqual(webFeed(s.base)?.def, s.feed, s.id)
+  }
+})
+
+test('a picture passes through the Worker because of its own server, not the site it belongs to', () => {
+  const needs = 'https://cdn.readdetectiveconan.com/file/mangap/1/1.jpg'
+  assert.equal(pictureSite(needs), 'mangapill.com')
+  assert.ok(allowedPicture(needs, 'https://mangapill.com/'), 'and the Worker agrees')
+  assert.equal(pictureSite('https://cdn.myanimelist.net/images/manga/1.jpg'), null)
+  assert.equal(pictureSite('https://evil.example/https://cdn.readdetectiveconan.com/x.jpg'), null)
+  assert.equal(pictureSite('https://cdn.readdetectiveconan.com@evil.example/x.jpg'), null)
+  assert.equal(pictureSite(''), null)
 })

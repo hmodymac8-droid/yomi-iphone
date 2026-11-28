@@ -1,28 +1,22 @@
 /*
- * Checks the web catalog's database (supabase/migrations) in a local Postgres (PGlite), loaded with the real catalog
- * from a copy of the app's data folder:
+ * Checks the web catalog's database (supabase/migrations) in a local Postgres (PGlite), loaded with the catalog
+ * tools/web-crawl.ts collected (run web:build-catalog first):
  *   - visitors can search, filter and page, and every limit holds;
  *   - visitors can't add, change or delete anything, can't read the raw titles table, can't widen a search;
  *   - how big it is (Supabase's free plan has 500 MB).
  *
- *   node --experimental-strip-types tools/web-db-test.ts <app data folder>
+ *   node --experimental-strip-types tools/web-db-test.ts <data folder>
  */
 import assert from 'node:assert/strict'
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm'
-import { buildWebCatalog, urlKey } from './webCatalog.ts'
+import { collectedCatalog } from './webData.ts'
 import { normalizeTitle } from '../src/core/repair.ts'
 
 const dir = process.argv[2]
-const read = (f: string): unknown =>
-  existsSync(join(dir, f)) ? JSON.parse(readFileSync(join(dir, f), 'utf8')) : {}
-const { sites, groups } = buildWebCatalog(
-  read('catalog.json') as Parameters<typeof buildWebCatalog>[0],
-  read('series-meta.json') as Parameters<typeof buildWebCatalog>[1],
-  read('genre-index.json') as Parameters<typeof buildWebCatalog>[2]
-)
+const { sites, groups } = collectedCatalog(dir, console.log)
 console.log(`built: ${sites.length} sites, ${groups.length} titles`)
 
 const db = new PGlite({ extensions: { pg_trgm } })
@@ -186,112 +180,64 @@ const still = await db.query<{ n: number }>(
 assert.equal(still.rows[0].n, 0)
 
 /*
- * The same catalog built by SQL from the older web work's saved tables (supabase/seed/web_from_saved_catalog.sql):
- * it must match the one built above title by title, leave the old tables exactly as they were, and stay read-only.
+ * The script that loads the live database (<data folder>/load.sql, made by tools/web-build.ts), run twice with its
+ * files answered from dist-web/catalog: it must load exactly the catalog above, touch nothing else, and change nothing
+ * at all when a file is not what it should be.
  */
-const old = new PGlite({ extensions: { pg_trgm } })
-await old.exec(`create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
-  create table public.sites (id text primary key, name text, base_url text, def jsonb, lang text);
-  create table public.catalog_entries (site_id text, url text, title text, cover text not null default '', title_key text, url_key text, pos integer, primary key (site_id, url));
-  create table public.series_meta (url text primary key, type text, genres text[]);
-  create table public.genre_tags (site_id text, url_key text, genres text[] not null default '{}', type text, primary key (site_id, url_key));
-  create table public.progress (id int); insert into public.progress values (1), (2);
+const load2 = new PGlite({ extensions: { pg_trgm } })
+await load2.exec(`create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
   create table public.follows (id int); insert into public.follows values (1), (2), (3);`)
-const appCat = read('catalog.json') as {
-  series: Record<string, { url: string; title: string; cover?: string }[]>
-}
-await old.query(
-  `insert into public.sites select x.id, x.name, x.base_url, json_build_object('chapterRe', x.chapter_re), x.lang from json_to_recordset($1::json) as x(id text, name text, base_url text, chapter_re text, lang text)`,
-  [JSON.stringify(sites)]
+await load2.exec(readFileSync('supabase/migrations/20261128000100_web_catalog.sql', 'utf8'))
+await load2.exec(`create table extensions.files (name text primary key, content text);
+  create type extensions.http_response as (status integer, content_type text, content text);
+  create function extensions.http_set_curlopt(a text, b text) returns boolean language sql as 'select true';
+  create function extensions.http_get(u text) returns extensions.http_response language sql as
+    $$ select (case when c is null then 404 else 200 end, 'application/json', c)::extensions.http_response
+       from (select (select content from extensions.files where u = 'https://read.yomi-reader.workers.dev/catalog/' || name) as c) x $$;`)
+for (const f of readdirSync('dist-web/catalog'))
+  await load2.query('insert into extensions.files values ($1, $2)', [
+    f,
+    readFileSync(join('dist-web/catalog', f), 'utf8')
+  ])
+const script = readFileSync(join(dir, 'load.sql'), 'utf8').replace(
+  /^(create|drop) extension.*$/gm,
+  ''
 )
-for (const s of sites) {
-  const rows = (appCat.series[s.id] ?? []).map((e, pos) => ({
-    site_id: s.id,
-    url: e.url,
-    title: e.title ?? '',
-    cover: e.cover ?? '',
-    url_key: urlKey(e.url),
-    pos
-  }))
-  for (let i = 0; i < rows.length; i += 2000)
-    await old.query(
-      `insert into public.catalog_entries (site_id, url, title, cover, url_key, pos) select site_id, url, title, cover, url_key, pos from json_populate_recordset(null::public.catalog_entries, $1::json) on conflict do nothing`,
-      [JSON.stringify(rows.slice(i, i + 2000))]
-    )
+for (let i = 0; i < 2; i++) {
+  const start = Date.now()
+  await load2.exec(script)
+  console.log(`load.sql: ${Date.now() - start} ms`)
+  assert.ok(Date.now() - start < 60000, 'the SQL editor gives up after about two minutes')
 }
-const fingerprint = async (): Promise<string> =>
-  (
-    await old.query<{ f: string }>(
-      `select md5((select string_agg(e::text, '|' order by site_id, url) from public.catalog_entries e) || (select string_agg(s::text, '|' order by id) from public.sites s) || (select count(*) from public.progress) || (select count(*) from public.follows)) as f`
-    )
-  ).rows[0].f
-const before = await fingerprint()
-const seed = readFileSync('supabase/seed/web_from_saved_catalog.sql', 'utf8')
-await old.exec(readFileSync('supabase/migrations/20261128000100_web_catalog.sql', 'utf8'))
-const seedStart = Date.now()
-await old.exec(seed)
-const seedMs = Date.now() - seedStart
-console.log(`filled from the saved catalog in ${seedMs} ms`)
-assert.ok(
-  seedMs < 30000,
-  'the fill must stay quick: the SQL editor gives up after about two minutes'
+const loaded = await load2.query<{ k: string; e: unknown; c: string; g: string[] }>(
+  'select title_key as k, entries as e, cover as c, genres as g from public.web_title_groups'
 )
-await old.exec(seed) // running it again only refreshes
-assert.equal(await fingerprint(), before, 'the old tables are exactly as they were')
-const built = await old.query<{
-  title_key: string
-  title: string
-  n_sites: number
-  site_ids: string[]
-}>('select title_key, title, n_sites, site_ids from public.web_title_groups')
 const want = new Map(groups.map((g) => [g.title_key, g]))
-const got = new Map(built.rows.map((g) => [g.title_key, g]))
-const missing = [...want.keys()].filter((k) => !got.has(k))
-const extra = [...got.keys()].filter((k) => !want.has(k))
-const differ = [...want].filter(
-  ([k, g]) =>
-    got.has(k) &&
-    (got.get(k)!.title !== g.title || got.get(k)!.site_ids.join() !== g.site_ids.join())
+assert.equal(loaded.rows.length, want.size)
+for (const r of loaded.rows) {
+  const g = want.get(r.k)
+  assert.ok(g, 'an unknown title: ' + r.k)
+  assert.deepEqual([r.e, r.c, r.g], [g.entries, g.cover, g.genres])
+}
+const ids = await load2.query<{ id: string }>('select id from public.web_sites order by sort_order')
+assert.deepEqual(
+  ids.rows.map((r) => r.id),
+  sites.map((s) => s.id)
 )
-console.log(
-  `from the saved catalog: ${got.size} titles (the app's code: ${want.size}) · missing ${missing.length}, extra ${extra.length}, different ${differ.length}`
+// a file that was changed on the way: refused, and the catalog that was there stays
+await load2.exec(
+  `update extensions.files set content = replace(content, 'https://', 'https://evil.example/') where name like 'titles0-%'`
 )
-for (const k of missing.slice(0, 5))
-  console.log('  missing', JSON.stringify(k), JSON.stringify(want.get(k)!.title))
-for (const k of extra.slice(0, 5))
-  console.log('  extra  ', JSON.stringify(k), JSON.stringify(got.get(k)!.title))
-for (const [k, g] of differ.slice(0, 5))
-  console.log(
-    '  differs',
-    JSON.stringify(k),
-    g.title,
-    g.site_ids.join(),
-    '|',
-    got.get(k)!.title,
-    got.get(k)!.site_ids.join()
-  )
-assert.equal(
-  missing.length + extra.length + differ.length,
-  0,
-  'the SQL and the app group titles the same way'
+await assert.rejects(load2.exec(script), /wrong file/)
+await load2.exec('rollback')
+const kept = await load2.query<{ n: number; f: number }>(
+  'select (select count(*)::int from public.web_title_groups) as n, (select count(*)::int from public.follows) as f'
 )
+assert.deepEqual(kept.rows[0], { n: want.size, f: 3 })
 for (const role of ['anon', 'authenticated']) {
-  await old.exec('set role ' + role)
-  await assert.rejects(
-    old.query('delete from public.web_title_groups'),
-    undefined,
-    role + ' deleting titles'
-  )
-  await assert.rejects(
-    old.query("update public.web_sites set name = 'x'"),
-    undefined,
-    role + ' changing a site'
-  )
-  await assert.rejects(
-    old.query("select public.web_title_key('x')"),
-    undefined,
-    role + ' calling the key helper'
-  )
-  await old.exec('reset role')
+  await load2.exec('set role ' + role)
+  await assert.rejects(load2.query('delete from public.web_title_groups'), undefined, role)
+  await assert.rejects(load2.query("update public.web_sites set name = 'x'"), undefined, role)
+  await load2.exec('reset role')
 }
 console.log('all checks passed')

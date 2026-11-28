@@ -1,8 +1,8 @@
 /*
- * Puts the web version's catalog (the supported sites and their titles) into Supabase, from a copy of the app's data
- * folder. Run it on your own PC; it never changes the data folder.
+ * Puts the web version's catalog (the supported sites and their titles) into Supabase, from what
+ * tools/web-crawl.ts collected. Run it on your own PC.
  *
- *   npm run web:upload -- <app data folder> [--dry-run]
+ *   npm run web:upload -- <data folder> [--dry-run]
  *
  * Needs, in .env.local (never committed) or the environment:
  *   SUPABASE_URL                 https://<project>.supabase.co
@@ -12,8 +12,7 @@
  * site removed) are deleted. A failed upload leaves the earlier catalog in place.
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { buildWebCatalog, WEB_SITES } from './webCatalog.ts'
+import { collectedCatalog } from './webData.ts'
 
 // .env.local, if there is one (KEY=value lines)
 if (existsSync('.env.local'))
@@ -26,24 +25,14 @@ const args = process.argv.slice(2)
 const dir = args.find((a) => !a.startsWith('--'))
 const dry = args.includes('--dry-run')
 if (!dir) {
-  console.error('Give the app data folder: npm run web:upload -- <folder> [--dry-run]')
+  console.error('Give the folder web:crawl filled: npm run web:upload -- <folder> [--dry-run]')
   process.exit(1)
 }
-const read = (f: string): never =>
-  existsSync(join(dir, f)) ? JSON.parse(readFileSync(join(dir, f), 'utf8')) : ({} as never)
-const { sites, groups } = buildWebCatalog(
-  read('catalog.json'),
-  read('series-meta.json'),
-  read('genre-index.json')
-)
+const { sites, groups } = collectedCatalog(dir)
 console.log(`catalog: ${sites.length} sites, ${groups.length} titles`)
 for (const s of sites)
   console.log(
     `  ${s.name.padEnd(14)} ${s.title_count} titles${s.image_proxy ? ' (pictures through the Worker)' : ''}`
-  )
-if (sites.length !== WEB_SITES.length)
-  console.warn(
-    `note: ${WEB_SITES.length - sites.length} supported sites are missing from this data folder`
   )
 if (dry) process.exit(0)
 

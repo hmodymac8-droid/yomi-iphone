@@ -11,7 +11,6 @@ import { fetchHtml } from './http'
 import { feedChapter, feedFor } from './feedapi'
 import { plainChapter } from '../core/chapter'
 import { flavorCdnPages } from './sealed'
-import { askedPages } from './pageLists'
 import { getMode, setMode } from './hostmode'
 import {
   classifyFailure,
@@ -77,15 +76,14 @@ async function viaHttp(url: string): Promise<GrabResult | null> {
   try {
     if (c.locked) lockedNotes.set(url, c.locked)
     // encrypted pictures (Stellar Saber): their addresses carry the chapter's key, see sealed.ts
-    // ...or a page list the site hands out on request (ManhuaPlus), see pageLists.ts
-    const asked = (await flavorCdnPages(c.html, url)) ?? (await askedPages(c.html, url))
-    const pages = asked ?? c.pages
+    const sealed = await flavorCdnPages(c.html, url)
+    const pages = sealed ?? c.pages
     return {
       url,
       title: c.title,
       pages,
       landed: c.landed,
-      ...(asked || c.exact ? { fromSite: true } : {})
+      ...(sealed || c.exact ? { fromSite: true } : {})
     }
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e)

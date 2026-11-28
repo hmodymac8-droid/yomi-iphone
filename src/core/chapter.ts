@@ -5,6 +5,7 @@
 import type { GetPage } from './series'
 import { classifyFailure, interpretChapter, pageAddress, type FailureKind } from './repair'
 import { parseChapterImages } from './staticParse'
+import { askedPages } from './pageLists'
 
 export interface PlainChapter {
   title: string
@@ -16,8 +17,21 @@ export interface PlainChapter {
   locked?: string
   /** The site named its pages itself (no guessing was needed). */
   exact?: boolean
-  /** The page as it came, for the extra steps only the app can do (encrypted pictures, page lists on request). */
+  /** The page as it came, for the extra step only the app can do (encrypted pictures). */
   html: string
+}
+
+/**
+ * Leaves out banners a site adds among a chapter's pages (Olympustaff, KingOfShojo): pictures on a free picture host
+ * while every real page (four or more) comes from one other place. A chapter that lives on such a host is left alone.
+ */
+export function withoutBanners(pages: string[]): string[] {
+  const free = (u: string): boolean => /^https?:\/\/i\.ibb\.co\//i.test(u)
+  const real = pages.filter((u) => !free(u))
+  if (real.length === pages.length || real.length < 4 || pages.length - real.length > 3)
+    return pages
+  const hosts = new Set(real.map((u) => u.split('/')[2]))
+  return hosts.size === 1 ? real : pages
 }
 
 /**
@@ -36,13 +50,15 @@ export async function plainChapter(
       return { fault: { kind: verdict.kind, detail: verdict.detail } }
     if (r.status !== 200) return {}
     const p = parseChapterImages(r.html, url)
+    // some sites hand the page list out on request (ManhuaPlus, WeebCentral): see pageLists.ts
+    const asked = p.locked ? null : await askedPages(get, r.html, url)
     return {
       chapter: {
         title: p.title,
-        pages: p.pages,
+        pages: asked ?? withoutBanners(p.pages),
         landed: pageAddress(r.html, r.finalUrl, p.title),
         ...(p.locked ? { locked: p.locked } : {}),
-        ...(p.exact ? { exact: true } : {}),
+        ...(asked || p.exact ? { exact: true } : {}),
         html: r.html
       }
     }

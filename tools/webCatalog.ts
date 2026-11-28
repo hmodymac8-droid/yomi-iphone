@@ -3,6 +3,9 @@
  * their titles, and every title grouped across sites (what the search reads). Uses the app's own rules (src/core) so
  * a title is grouped, named and typed the same way as in the app.
  */
+import type { FeedApiDef } from '../src/preload/index.d'
+import { WEB_FEEDS } from '../src/core/feed.ts'
+import { pictureSite } from '../src/core/pictureHosts.ts'
 import { normalizeTitle } from '../src/core/repair.ts'
 import { canonGenres, upgradeCover } from '../src/core/staticParse.ts'
 
@@ -10,13 +13,179 @@ import { canonGenres, upgradeCover } from '../src/core/staticParse.ts'
  * The sites the web version offers, in this order. Only sites that passed every check of the strict test (tools/web-strict.ts):
  * 8 series each, newest and oldest chapter, with the first, middle and last picture loading.
  */
-export const WEB_SITES: { id: string; imageProxy?: boolean }[] = [
-  { id: 'mangafreak' },
-  { id: 'mangapill-com', imageProxy: true },
-  { id: 'mangaread-org' },
-  { id: 'kuramanga-com' },
-  { id: 'mangadar-com' }
+export interface WebSite {
+  id: string
+  name: string
+  base: string
+  lang: 'ar' | 'en'
+  /** The app's pattern for the site's chapter links. */
+  chapterRe?: string
+  /** Its pictures refuse other sites, so they pass through the Worker (web/worker SITES says from where). */
+  imageProxy?: boolean
+  // ---- how tools/web-crawl.ts finds its titles (its sitemap, unless one of these says otherwise) ----
+  /** What a series' address looks like. */
+  seriesRe?: string
+  /** Numbered list pages ({n}), when there is no sitemap of series. */
+  list?: string
+  listPages?: number
+  /** Its data feed (src/core/feed.ts). */
+  feed?: FeedApiDef
+  /** One request at a time. */
+  slow?: boolean
+}
+/** Chapter links, where a site needs nothing more particular (as in the app). */
+export const CHAPTER = '(?:chapter|chap|ch|episode|ep|read)[-_/ ]?\\d'
+export const WEB_SITES: WebSite[] = [
+  {
+    id: 'mangafreak',
+    name: 'MangaFreak',
+    base: 'https://ww3.mangafreak.me/',
+    lang: 'en',
+    chapterRe: '/Read1_'
+  },
+  {
+    id: 'mangapill-com',
+    name: 'Mangapill',
+    base: 'https://mangapill.com/',
+    lang: 'en',
+    chapterRe: CHAPTER,
+    imageProxy: true
+  },
+  {
+    id: 'mangaread-org',
+    name: 'Mangaread',
+    base: 'https://www.mangaread.org/',
+    lang: 'en',
+    chapterRe: CHAPTER
+  },
+  {
+    id: 'kuramanga-com',
+    name: 'Kuramanga',
+    base: 'https://kuramanga.com/',
+    lang: 'en',
+    chapterRe: CHAPTER
+  },
+  {
+    id: 'mangadar-com',
+    name: 'Mangadar',
+    base: 'https://mangadar.com/',
+    lang: 'ar',
+    chapterRe: CHAPTER
+  },
+  {
+    id: 'meshmanga-com',
+    name: 'MangaSwat',
+    base: 'https://meshmanga.com/',
+    lang: 'ar',
+    feed: WEB_FEEDS['meshmanga.com']
+  },
+  {
+    id: 'olympustaff-com',
+    name: 'Olympustaff',
+    base: 'https://olympustaff.com/',
+    lang: 'ar',
+    chapterRe: CHAPTER
+  },
+  {
+    id: 'weebcentral-com',
+    name: 'WeebCentral',
+    base: 'https://weebcentral.com/',
+    lang: 'en',
+    chapterRe: CHAPTER
+  },
+  {
+    id: 'mgeko-cc',
+    name: 'MangaGeko',
+    base: 'https://www.mgeko.cc/',
+    lang: 'en',
+    chapterRe: CHAPTER
+  },
+  {
+    id: 'kingofshojo-com',
+    name: 'KingOfShojo',
+    base: 'https://kingofshojo.com/',
+    lang: 'en',
+    chapterRe: CHAPTER,
+    seriesRe: '^https://kingofshojo\\.com/manga/(?!list-mode)[^/?#]+/$',
+    list: 'https://kingofshojo.com/manga/list-mode/',
+    listPages: 1
+  },
+  {
+    id: 'demonicscans-org',
+    name: 'MangaDemon',
+    base: 'https://demonicscans.org/',
+    lang: 'en',
+    chapterRe: CHAPTER,
+    seriesRe: '^https://demonicscans\\.org/manga/[^/?#]+$',
+    list: 'https://demonicscans.org/advanced.php?list={n}'
+  },
+  {
+    id: 'tarotscans-com',
+    name: 'Tarot Scans',
+    base: 'https://www.tarotscans.com/',
+    lang: 'en',
+    chapterRe: CHAPTER
+  },
+  {
+    id: 'flamecomics-xyz',
+    name: 'Flame Comics',
+    base: 'https://flamecomics.xyz/',
+    lang: 'en',
+    chapterRe: CHAPTER
+  },
+  {
+    id: 'lagoonscans-com',
+    name: 'Lagoon Scans',
+    base: 'https://lagoonscans.com/',
+    lang: 'en',
+    chapterRe: CHAPTER
+  },
+  {
+    id: 'gdscans-com',
+    name: 'GD Scans',
+    base: 'https://gdscans.com/',
+    lang: 'en',
+    chapterRe: CHAPTER,
+    seriesRe: '^https://gdscans\\.com/manga/[^/?#]+/$',
+    list: 'https://gdscans.com/manga/page/{n}/'
+  },
+  {
+    id: 'scythescans-com',
+    name: 'Scythe Scans',
+    base: 'https://scythescans.com/',
+    lang: 'en',
+    chapterRe: CHAPTER
+  },
+  {
+    id: 'rackusreads-com',
+    name: 'Rackus',
+    base: 'https://rackusreads.com/',
+    lang: 'en',
+    chapterRe: CHAPTER,
+    seriesRe: '^https://rackusreads\\.com/manga/(?!list-mode)[^/?#]+/$',
+    list: 'https://rackusreads.com/manga/?page={n}'
+  }
 ]
+
+/** One title as tools/web-crawl.ts saves it. */
+export interface SiteTitle {
+  url: string
+  title: string
+  cover: string
+  kind?: Kind
+  genres?: string[]
+  /** how many chapters its list has (0: it can't be read, so it is left out; not set: not checked) */
+  chapters?: number
+  /** its own page was read */
+  done?: boolean
+  /** its page no longer exists: left out */
+  gone?: boolean
+}
+export interface SiteFile {
+  id: string
+  listed: boolean
+  series: SiteTitle[]
+}
 
 type Kind = 'manga' | 'manhwa' | 'manhua'
 
@@ -145,7 +314,8 @@ export function buildWebCatalog(
         g.site_ids.push(src.id)
         g.n_sites++
       }
-      if (!g.cover && cover) {
+      // (a picture that loads by itself is better than one that must pass through the Worker)
+      if (cover && (!g.cover || (pictureSite(g.cover) && !pictureSite(cover)))) {
         g.cover = clip(httpsOnly(upgradeCover(cover)), 1000)
         g.cover_fallback = cover
         g.cover_referer = base

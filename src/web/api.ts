@@ -14,12 +14,15 @@ import type {
   SeriesDetail,
   SourceInfo
 } from '../preload/index.d'
-import { staticSeries, type GetPage } from '../core/series'
+import type { GetPage } from '../core/series'
+import { wholeSeries } from '../core/wholeSeries'
 import { plainChapter } from '../core/chapter'
+import { feedChapter, feedSeries, webFeed } from '../core/feed'
 import { titleFromUrl } from '../core/chapters'
 import { normalizeTitle } from '../core/repair'
 import { upgradeCover } from '../core/staticParse'
 import { SUPABASE_ANON_KEY, SUPABASE_URL, WORKER_URL } from './config'
+import { pictureSite } from '../core/pictureHosts'
 import * as store from './store'
 
 const noop = (): void => undefined
@@ -60,28 +63,15 @@ function sites(): Promise<SiteRow[]> {
   })
   return sitesP
 }
-/** Sites whose pictures must pass through the Worker (filled once the site list is in). */
-const proxyHosts = new Set<string>()
-void sites()
-  .then((l) =>
-    l.filter((s) => s.image_proxy).forEach((s) => proxyHosts.add(new URL(s.base_url).hostname))
-  )
-  .catch(noop)
-
 /**
- * The address a picture is loaded from on the web: straight from the site (the page sends no referrer, which most
- * sites accept), or through the Worker for the few sites that refuse that.
+ * The address a picture is loaded from on the web: straight from where it is (the page sends no referrer, which most
+ * sites accept), or through the Worker for the few picture servers that refuse that. The picture's own server decides,
+ * not the site it belongs to: some Mangapill covers live elsewhere and load by themselves.
  */
-export function webImage(img: string, referer: string): string {
-  if (!/^https:\/\//.test(img)) return img
-  let host = ''
-  try {
-    host = new URL(referer).hostname
-  } catch {
-    /* no site: load it straight */
-  }
-  return proxyHosts.has(host)
-    ? `${WORKER_URL}/img?u=${encodeURIComponent(img)}&r=${encodeURIComponent(new URL(referer).origin + '/')}`
+export function webImage(img: string): string {
+  const site = pictureSite(img)
+  return site
+    ? `${WORKER_URL}/img?u=${encodeURIComponent(img)}&r=${encodeURIComponent(`https://${site}/`)}`
     : img
 }
 
@@ -106,14 +96,24 @@ async function readSeries(sourceId: string, url: string): Promise<SeriesDetail> 
   const slug = titleFromUrl(url)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '')
-  const d = await staticSeries(get, { chapterRe: site.chapter_re }, url, slug)
-  if (!d) throw new Error("This series can't be read on the web yet. It opens in the Windows app.")
+  const feed = webFeed(url)
+  const d = feed
+    ? await feedSeries(get, feed.def, feed.origin, url)
+    : await wholeSeries(get, { chapterRe: site.chapter_re }, url, slug)
+  if (!d || d.chapters.length === 0)
+    throw new Error("This series can't be read on the web yet. It opens in the Windows app.")
   store.seriesSave(d)
   return d
 }
 
 const chapterCache = new Map<string, Promise<string[]>>()
 async function readChapter(url: string): Promise<{ title: string; pages: string[] }> {
+  const feed = webFeed(url)
+  if (feed) {
+    const c = await feedChapter(get, feed.def, feed.origin, url)
+    if (c.pages.length === 0) throw new Error('No pages were found in this chapter')
+    return c
+  }
   const { chapter, fault } = await plainChapter(get, url)
   if (fault) throw new Error(fault.detail)
   if (!chapter) throw new Error('This chapter has no pages')

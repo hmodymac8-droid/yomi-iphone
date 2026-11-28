@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio'
-import { fetchHtml, fetchJson } from './http'
+import type { GetPage } from './series'
 
 /*
  * Chapters whose page list the site hands out on request: the chapter page itself holds no pictures, only the
@@ -14,14 +14,13 @@ import { fetchHtml, fetchJson } from './http'
  * /ajax/image/list/chap/<id> answers { html } with one `a.readImg img` per page, each in a block numbered
  * by data-index.
  */
-async function liliana(html: string, pageUrl: string): Promise<string[] | null> {
+async function liliana(get: GetPage, html: string, pageUrl: string): Promise<string[] | null> {
   const id = /\bCHAPTER_ID\s*=\s*(\d+)/.exec(html)?.[1]
   if (!id || !/themes\/liliana\//.test(html)) return null
-  const r = await fetchJson<{ status?: boolean; html?: string }>(
-    new URL('/ajax/image/list/chap/' + id, pageUrl).href
-  )
-  if (!r.data?.html) return null
-  const $ = cheerio.load(r.data.html)
+  const r = await get(new URL('/ajax/image/list/chap/' + id, pageUrl).href)
+  const data = JSON.parse(r.html) as { html?: string }
+  if (!data.html) return null
+  const $ = cheerio.load(data.html)
   const pages = $('a.readImg img')
     .toArray()
     .map((img, i) => {
@@ -44,10 +43,10 @@ async function liliana(html: string, pageUrl: string): Promise<string[] | null> 
  * /chapters/<id>/images?…&reading_style=long_strip, which answers with one `img[alt="Page N"]` per page. A browser
  * that scrolls only ever sees some of them (14 of 34).
  */
-async function weebCentral(pageUrl: string): Promise<string[] | null> {
+async function weebCentral(get: GetPage, pageUrl: string): Promise<string[] | null> {
   const m = /^(https?:\/\/(?:www\.)?weebcentral\.com)\/chapters\/([A-Za-z0-9]+)\/?(?:[?#]|$)/.exec(pageUrl)
   if (!m) return null
-  const r = await fetchHtml(
+  const r = await get(
     `${m[1]}/chapters/${m[2]}/images?is_prev=False&current_page=1&reading_style=long_strip`
   )
   if (r.status !== 200) return null
@@ -62,9 +61,13 @@ async function weebCentral(pageUrl: string): Promise<string[] | null> {
 }
 
 /** The chapter's pages as the site hands them out, or null when the page is not one of these. */
-export async function askedPages(html: string, pageUrl: string): Promise<string[] | null> {
+export async function askedPages(
+  get: GetPage,
+  html: string,
+  pageUrl: string
+): Promise<string[] | null> {
   try {
-    return (await liliana(html, pageUrl)) ?? (await weebCentral(pageUrl))
+    return (await liliana(get, html, pageUrl)) ?? (await weebCentral(get, pageUrl))
   } catch {
     return null
   }

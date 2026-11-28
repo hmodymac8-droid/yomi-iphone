@@ -15,20 +15,40 @@
  *   - Pictures only pass through here for sites that refuse them otherwise, and only from their known picture hosts.
  */
 
+import { PICTURE_HOSTS } from '../../../src/core/pictureHosts'
+
 export interface Env {
   /** Comma-separated website addresses allowed to read answers, e.g. "https://read.yomi-reader.workers.dev". */
   ALLOWED_ORIGINS?: string
   /** Cloudflare's rate limiter (wrangler.toml): how often one visitor may ask. Missing in local tests. */
   LIMITER?: { limit(o: { key: string }): Promise<{ success: boolean }> }
+  /** The same for pictures, on their own: a screen full of covers must not use up the reading. */
+  IMG_LIMITER?: { limit(o: { key: string }): Promise<{ success: boolean }> }
 }
 
-/** The sites the web version reads (same as tools/webCatalog.ts), and where their pictures may come from. */
-export const SITES: Record<string, { pictures?: string[] }> = {
+/**
+ * The sites the web version reads (same as tools/webCatalog.ts): where their pictures may come from, when those pass
+ * through here, and which addresses are allowed, when that is only part of the site.
+ */
+export const SITES: Record<string, { pictures?: string[]; only?: RegExp }> = {
   'ww3.mangafreak.me': {},
-  'mangapill.com': { pictures: ['cdn.readdetectiveconan.com'] },
+  'mangapill.com': { pictures: PICTURE_HOSTS['mangapill.com'] },
   'www.mangaread.org': {},
   'kuramanga.com': {},
-  'mangadar.com': {}
+  'mangadar.com': {},
+  'olympustaff.com': {},
+  'weebcentral.com': {},
+  'www.mgeko.cc': {},
+  'kingofshojo.com': {},
+  'demonicscans.org': {},
+  'www.tarotscans.com': {},
+  'flamecomics.xyz': {},
+  'lagoonscans.com': {},
+  'gdscans.com': {},
+  'scythescans.com': {},
+  'rackusreads.com': {},
+  // MangaSwat's data feed: only its series and chapters
+  'appswat.com': { only: /^\/v2\/api\/v2\/(?:series|chapters)\/(?:\d+\/)?$/ }
 }
 
 const UA =
@@ -48,7 +68,9 @@ export function allowedPage(raw: string | null): URL | null {
     return null
   }
   if (u.protocol !== 'https:' || u.port || u.username || u.password) return null
-  return Object.hasOwn(SITES, u.hostname) ? u : null
+  if (!Object.hasOwn(SITES, u.hostname)) return null
+  const only = SITES[u.hostname].only
+  return !only || only.test(u.pathname) ? u : null
 }
 
 /** A picture this Worker may pass on: from a known picture host of a site whose pictures need it. */
@@ -224,16 +246,6 @@ export default {
       return json({ error: 'not found' }, 404, origin)
     // answers are only for Yomi's website: a browser on any other site gets nothing it can read
     if (!origin && url.pathname === '/page') return json({ error: 'not allowed' }, 403, null)
-    // one visitor can only ask so often (a person reading never reaches it)
-    if (env.LIMITER) {
-      const who = req.headers.get('CF-Connecting-IP') ?? 'unknown'
-      const { success } = await env.LIMITER.limit({ key: who })
-      if (!success)
-        return json({ error: 'too many requests, wait a minute' }, 429, origin, {
-          'Retry-After': '60'
-        })
-    }
-
     // the same page asked again within a few minutes comes from Cloudflare's cache (cheaper for everyone)
     const cache =
       typeof caches !== 'undefined' ? (caches as unknown as { default: Cache }).default : null
@@ -244,6 +256,16 @@ export default {
       if (origin) h.set('Access-Control-Allow-Origin', origin)
       else h.delete('Access-Control-Allow-Origin')
       return new Response(hit.body, { status: hit.status, headers: h })
+    }
+    // one visitor can only make us ask the sites so often (a person reading never reaches it)
+    const limiter = url.pathname === '/img' ? env.IMG_LIMITER : env.LIMITER
+    if (limiter) {
+      const who = req.headers.get('CF-Connecting-IP') ?? 'unknown'
+      const { success } = await limiter.limit({ key: who })
+      if (!success)
+        return json({ error: 'too many requests, wait a minute' }, 429, origin, {
+          'Retry-After': '60'
+        })
     }
     let res: Response
     try {

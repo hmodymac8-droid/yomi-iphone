@@ -17,6 +17,7 @@ files:
   - '!site/**'
   - '!web/**'
   - '!dist-web/**'
+  - '!web-data/**'
   - '!supabase/**'
   - '!tools/**'
   - '!tests/**'
