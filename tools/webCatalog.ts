@@ -30,6 +30,8 @@ export interface WebSite {
   listPages?: number
   /** Its data feed (src/core/feed.ts). */
   feed?: FeedApiDef
+  /** Mostly adult titles: one without genres, found only here, is left out too (see webData.ts). */
+  untaggedOut?: boolean
   /** One request at a time. */
   slow?: boolean
 }
@@ -62,6 +64,7 @@ export const WEB_SITES: WebSite[] = [
     id: 'kuramanga-com',
     name: 'Kuramanga',
     base: 'https://kuramanga.com/',
+    untaggedOut: true,
     lang: 'en',
     chapterRe: CHAPTER
   },
@@ -176,6 +179,8 @@ export interface SiteTitle {
   genres?: string[]
   /** how many chapters its list has (0: it can't be read, so it is left out; not set: not checked) */
   chapters?: number
+  /** kept from the first catalog: its genres are what all its sites said together */
+  merged?: boolean
   /** its own page was read */
   done?: boolean
   /** its page no longer exists: left out */

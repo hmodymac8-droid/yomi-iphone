@@ -1,0 +1,116 @@
+/* The account screens (components/Account.tsx). */
+export const AR_ACCOUNT: Record<string, string> = {
+  'Sign in': 'تسجيل الدخول',
+  'Your account': 'حسابك',
+  'Your account: {name}': 'حسابك: {name}',
+  'Sign in or make an account': 'سجّل الدخول أو أنشئ حسابًا',
+  'Sign in again': 'سجّل الدخول من جديد',
+  Account: 'الحساب',
+  'Open account': 'افتح الحساب',
+  'Optional. Keeps your follows, your place and your settings on every device.':
+    'اختياري. يحفظ متابعاتك ومكان قراءتك وإعداداتك على كل أجهزتك.',
+  'Your follows, your place and your settings are the same on every device you sign in on.':
+    'متابعاتك ومكان قراءتك وإعداداتك نفسها على كل جهاز تسجّل الدخول منه.',
+
+  Name: 'الاسم',
+  Password: 'كلمة السر',
+  'Password now': 'كلمة السر الحالية',
+  'New password': 'كلمة السر الجديدة',
+  Show: 'إظهار',
+  Hide: 'إخفاء',
+  'Any name and any password you like.': 'أي اسم وأي كلمة سر تعجبك.',
+  'This works, but a short password is easy to guess.':
+    'تقدر تستخدمها، لكن كلمة السر القصيرة سهلة التخمين.',
+  'New account': 'حساب جديد',
+  'One moment…': 'لحظة…',
+  'Sign in with a code': 'الدخول برمز',
+  'Forgot the password?': 'نسيت كلمة السر؟',
+  'Set a new password with a code': 'تغيير كلمة السر برمز',
+  'Use one of your login codes. You get a new one in its place.':
+    'استخدم أحد رموز الدخول، وسيظهر لك رمز جديد بدلًا منه.',
+  'Use one of your two password codes. Your other devices are signed out, and you get a new code in its place.':
+    'استخدم أحد رمزي كلمة السر. سيُسجَّل الخروج من أجهزتك الأخرى، وسيظهر لك رمز جديد بدلًا منه.',
+  'Login code': 'رمز الدخول',
+  'Password code': 'رمز كلمة السر',
+  'Save password': 'احفظ كلمة السر',
+  'You were signed out from another device. What you read here is still here.':
+    'سُجّل خروجك من جهاز آخر. ما قرأته هنا ما زال محفوظًا هنا.',
+
+  'Your codes': 'رموزك',
+  'Your new code': 'رمزك الجديد',
+  'Keep these somewhere safe. They are shown only now.':
+    'احفظها في مكان آمن، فهي لا تظهر إلا الآن.',
+  'There is no email to recover an account: without the password and without a code, nobody can open it again.':
+    'لا يوجد بريد لاسترجاع الحساب: إذا ضاعت كلمة السر والرموز، فلن يستطيع أحد فتحه من جديد.',
+  'Login codes: sign in without the password': 'رموز الدخول: تدخل بها بدون كلمة السر',
+  'Password codes: set a new password (main, then spare)':
+    'رموز كلمة السر: تغيّر بها كلمة السر (الأساسي ثم الاحتياطي)',
+  'Yomi codes for {name}': 'رموز يومي للحساب {name}',
+  'To sign in without the password:': 'للدخول بدون كلمة السر:',
+  'To set a new password (main, then spare):': 'لتغيير كلمة السر (الأساسي ثم الاحتياطي):',
+  'Each code works once. Using one gives you a new one.':
+    'كل رمز يعمل مرة واحدة. عند استخدامه يظهر لك رمز جديد.',
+  Copy: 'نسخ',
+  Copied: 'نُسخت',
+  'Save as a file': 'حفظ كملف',
+  'I saved my codes': 'حفظت رموزي',
+  'I saved my new code': 'حفظت رمزي الجديد',
+  Done: 'تم',
+  'Your password is changed. The password code you used no longer works. This one takes its place:':
+    'تغيّرت كلمة السر. الرمز الذي استخدمته لم يعد يعمل، وهذا الرمز بدلًا منه:',
+  'You are signed in. The login code you used no longer works. This one takes its place:':
+    'سجّلت الدخول. الرمز الذي استخدمته لم يعد يعمل، وهذا الرمز بدلًا منه:',
+  'It is shown only now. Your other codes still work.':
+    'لا يظهر إلا الآن. رموزك الأخرى ما زالت تعمل.',
+
+  'This account is full: new changes stay in this browser only.':
+    'امتلأ هذا الحساب: التغييرات الجديدة تبقى في هذا المتصفح فقط.',
+  'Not connected. Your changes are kept here and saved later.':
+    'لا يوجد اتصال. تغييراتك محفوظة هنا وستُحفظ في حسابك لاحقًا.',
+  'Saving your changes…': 'جارٍ حفظ تغييراتك…',
+  'Everything is saved ({when}).': 'كل شيء محفوظ ({when}).',
+  'Getting your things…': 'جارٍ إحضار بياناتك…',
+  'Make new codes': 'إنشاء رموز جديدة',
+  'Change password': 'تغيير كلمة السر',
+  'Sign out': 'تسجيل الخروج',
+  'Sign out on every device': 'تسجيل الخروج من كل الأجهزة',
+  "Some changes couldn't be saved to your account. If you sign out now, they are lost.":
+    'بعض التغييرات لم تُحفظ في حسابك. إذا سجّلت الخروج الآن فستضيع.',
+  'Sign out anyway': 'سجّل الخروج على أي حال',
+  'Delete account': 'حذف الحساب',
+  'Write your password to see new codes. All your earlier codes stop working.':
+    'اكتب كلمة السر لتظهر لك رموز جديدة. كل رموزك السابقة ستتوقف عن العمل.',
+  'Your other devices will be signed out. Your codes stay the same.':
+    'سيُسجَّل الخروج من أجهزتك الأخرى. رموزك تبقى كما هي.',
+  'This deletes the account and everything saved in it, on every device. It cannot be undone.':
+    'يحذف هذا الحساب وكل ما حُفظ فيه على كل الأجهزة، ولا يمكن التراجع عنه.',
+  'Show new codes': 'أظهر الرموز الجديدة',
+  'Delete for good': 'احذفه نهائيًا',
+  'Your password is changed. Your other devices were signed out.':
+    'تغيّرت كلمة السر، وسُجّل الخروج من أجهزتك الأخرى.',
+
+  'What is saved?': 'ماذا يُحفظ؟',
+  'An account is optional. Without one, everything stays in this browser.':
+    'الحساب اختياري. بدونه يبقى كل شيء في هذا المتصفح.',
+  'With one, Yomi saves your name, the series you follow, what you read and where you are, and your reading settings. Nothing else: no email, no real name.':
+    'مع الحساب، يحفظ يومي اسم الحساب والسلاسل التي تتابعها وما قرأته ومكان وصولك وإعدادات القراءة. لا شيء غير ذلك: لا بريد ولا اسم حقيقي.',
+  'Your password itself is never sent or saved, only a scrambled form of it. Your codes are only kept scrambled too. To stop people guessing passwords, Yomi counts tries using a scrambled form of the internet address; old counts are deleted.':
+    'كلمة السر نفسها لا تُرسل ولا تُحفظ، بل صورة مشفّرة منها فقط. ولا تُحفظ الرموز إلا بصورة مشفّرة. ولمنع تخمين كلمات السر، يعدّ يومي المحاولات باستخدام صورة مشفّرة من عنوان الإنترنت، وتُحذف الأعداد القديمة.',
+  'It is kept in Supabase, and only for showing it to you. Yomi has no adverts or tracking, and shares it with nobody. Deleting your account deletes all of it; the host’s own backups and logs may last a little longer.':
+    'تُحفظ بياناتك في خدمة Supabase لعرضها لك فقط. لا توجد في يومي إعلانات ولا تتبّع، ولا يشارك بياناتك مع أحد. حذف الحساب يحذفها كلها، وقد تبقى النسخ الاحتياطية وسجلات الخدمة مدة قصيرة.',
+
+  'Write a name and a password.': 'اكتب الاسم وكلمة السر.',
+  'Fill in every box.': 'املأ كل الخانات.',
+  'This name is taken. Choose another one.': 'هذا الاسم مستخدم. اختر اسمًا آخر.',
+  'The name or the password is wrong.': 'الاسم أو كلمة السر غير صحيحة.',
+  'The name or the code is wrong, or the code was already used.':
+    'الاسم أو الرمز غير صحيح، أو استُخدم الرمز من قبل.',
+  'Too many tries. Wait a minute, then try again.': 'محاولات كثيرة. انتظر دقيقة ثم حاول مجددًا.',
+  'Too many tries. Wait {n} minutes, then try again.': 'محاولات كثيرة. حاول مجددًا بعد {n} دقيقة.',
+  'New accounts are paused for now. You can keep reading without one.':
+    'إنشاء الحسابات متوقف مؤقتًا. يمكنك متابعة القراءة بدون حساب.',
+  'You were signed out. Sign in again.': 'سُجّل خروجك. سجّل الدخول من جديد.',
+  "That didn't work. Try again.": 'لم ينجح ذلك. حاول مجددًا.',
+  'No connection. Check your internet and try again.':
+    'لا يوجد اتصال. تحقق من الإنترنت وحاول مجددًا.'
+}

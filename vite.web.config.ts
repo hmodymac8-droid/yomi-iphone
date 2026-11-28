@@ -3,7 +3,7 @@
  *
  *   npm run dev:web     local website on http://localhost:5174 . It answers the two helpers itself, with the real code:
  *                       /api/*      the Worker (web/worker/src/index.ts)
- *                       /rest/v1/*  the catalog, in a local Postgres loaded from what web:crawl collected (web-data/)
+ *                       /rest/v1/*  accounts (forgotten when it stops), and the catalog, in a local Postgres loaded from what web:crawl collected (web-data/)
  *   npm run build:web   the website, with the real addresses (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_WORKER_URL)
  *
  * The built site carries strict security headers (_headers, for Cloudflare Pages): only its own scripts run, it can't be
@@ -27,10 +27,12 @@ function devHelpers(): Plugin {
         fetch(r: Request, env: { ALLOWED_ORIGINS: string }): Promise<Response>
       }
       const origin = `http://localhost:${DEV_PORT}`
-      let db: Promise<{
+      type LocalDb = Promise<{
         query: (sql: string, params?: unknown[]) => Promise<{ rows: { r: unknown }[] }>
-      }> | null = null
-      const catalog = (): NonNullable<typeof db> => {
+      }>
+      let db: LocalDb | null = null
+      let accounts: LocalDb | null = null
+      const catalog = (): LocalDb => {
         db ??= (async () => {
           const { PGlite } = await import('@electric-sql/pglite')
           const { pg_trgm } = await import('@electric-sql/pglite/contrib/pg_trgm')
@@ -41,7 +43,9 @@ function devHelpers(): Plugin {
           }
           const c = collectedCatalog(process.env.YOMI_DATA ?? resolve(__dirname, 'web-data'))
           const pg = new PGlite({ extensions: { pg_trgm } })
-          await pg.exec('create role anon nologin; create role authenticated nologin;')
+          await pg.exec(
+            'create role anon nologin; create role authenticated nologin; create role service_role nologin;'
+          )
           await pg.exec(readFileSync('supabase/migrations/20261128000100_web_catalog.sql', 'utf8'))
           const load = async (table: string, rows: object[], cols: string): Promise<void> => {
             for (let i = 0; i < rows.length; i += 2000)
@@ -99,6 +103,40 @@ function devHelpers(): Plugin {
                 a.want_kind ?? null,
                 a.want_genre ?? null
               ]
+            )
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify(r.rows[0].r))
+            return
+          }
+          const fn = /^\/rest\/v1\/rpc\/(web_account_[a-z_]{2,30})$/.exec(url)?.[1]
+          if (fn && req.method === 'POST') {
+            // accounts, in a local database of their own that is gone when the server stops
+            accounts ??= (async () => {
+              const { PGlite } = await import('@electric-sql/pglite')
+              const { pgcrypto } = await import('@electric-sql/pglite/contrib/pgcrypto')
+              const pg = new PGlite({ extensions: { pgcrypto } })
+              await pg.exec(
+            'create role anon nologin; create role authenticated nologin; create role service_role nologin;'
+          )
+              await pg.exec(
+                readFileSync('supabase/migrations/20261129000100_web_accounts.sql', 'utf8')
+              )
+              await pg.exec(
+                `select set_config('request.headers', '{"cf-connecting-ip":"127.0.0.1"}', false); set role anon`
+              )
+              return pg as never
+            })()
+            const pg = await accounts
+            const body = await new Promise<string>((ok) => {
+              let s = ''
+              req.on('data', (d) => (s += d))
+              req.on('end', () => ok(s))
+            })
+            const args = Object.entries(JSON.parse(body || '{}') as Record<string, unknown>)
+            if (args.some(([k]) => !/^p_[a-z]{1,20}$/.test(k))) throw new Error('bad argument')
+            const r = await pg.query(
+              `select public.${fn}(${args.map(([k], i) => `${k} => $${i + 1}`).join(', ')}) as r`,
+              args.map(([k, v]) => (k === 'p_changes' ? JSON.stringify(v) : v))
             )
             res.setHeader('Content-Type', 'application/json')
             res.end(JSON.stringify(r.rows[0].r))

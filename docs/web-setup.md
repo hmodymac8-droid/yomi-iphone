@@ -9,7 +9,7 @@ Live at **https://read.yomi-reader.workers.dev**: the app's own screens in a bro
 | Catalog (`supabase/`) | Supabase, only the `web_` tables | 500 MB for the whole project |
 | Pictures | straight from the manga sites (Mangapill's through the site reader) | |
 
-Progress, follows and settings stay in each visitor's browser.
+Progress, follows and settings stay in each visitor's browser, and in their account if they make one.
 
 ## Sites
 
@@ -62,7 +62,41 @@ ignored by git and never shared, `npm run web:upload -- web-data` does the same.
 `web:crawl` reads each series' own page: its real name and cover (its first page when the site has no cover), type and
 genres, and whether its chapter list can be read. A title that can't be opened is left out. It keeps to each site's
 robots.txt, including the pause it asks for: WeebCentral asks for 10 seconds, so its titles come from its own list, 32 at
-a time, and their chapter lists are not checked one by one. It can be stopped and run again.
+a time, and their chapter lists are not checked one by one. (Its chapters have all kinds of names, so its list is read as it is: `weebCentralChapters`.) It can be stopped and run again.
+
+## The content filter
+
+Adult content, Boys' Love and Girls' Love are left out of every list, in the Windows app and on the website
+(`src/core/contentFilter.ts`; the rules and why are in its comments). It uses what the sites say about a title, which
+is often wrong, and how MangaDex labels a title of exactly that name. Things someone already follows or reads are never
+removed. The Windows app decides when it lists titles (`blockedKeysWork` in `catalog.ts`); the website's catalog is
+built without them, and `npm run test:db` checks that none is left.
+
+```
+npm run filter:names -- web-data/filter     # MangaDex's names, ratings and tags (no pictures); goes on where it stopped
+npm run filter:build -- web-data/filter     # resources/content-filter.bin, used by both
+```
+
+## Accounts
+
+Optional: a name and a password, any of either, no email. They keep follows, reading progress and reading settings the
+same on every device. Five codes sign in without the password and two set a new password; each works once and is
+replaced. New codes need the password. Without the password and every code, nobody can open the account again.
+
+- **Server:** `supabase/migrations/20261129000100_web_accounts.sql` (applied on 2026-11-29). Its tables are in the closed
+  schema `web_private`, and the `web_account_*` functions are the only way in. It doesn't use Supabase's own sign-in, so
+  an account gives no access to the project's other tables and no project setting had to change.
+- **Browser:** `src/web/account.ts` (signing in, saving), `src/core/syncLogic.ts` (putting two devices' changes
+  together), `src/renderer/src/components/Account.tsx` (the screens).
+- **Never change** what `src/core/accountKeys.ts` works out from a name and password: nobody could sign in any more. Any
+  other app that signs in must give the same results (`tests/account.test.ts` has examples, checked against a separate
+  Python version).
+- **Limits:** 10 wrong passwords in 15 minutes for one account from one place, and 60 an hour from everywhere. An
+  attacker can use up the second limit; a code still gets the owner in. Also 20 code tries in 15 minutes and 10 new
+  accounts an hour from one place, and 300 new accounts an hour in all. An account can hold 4 MB or 4,000 things. New
+  data is refused when the database reaches 460 MB.
+- **Tests:** `tests/accountsDb.test.ts` runs the real SQL and attacks it: other accounts' data, made-up tokens, used
+  codes, the closed tables and helpers, guessing, sizes.
 
 ## The database
 
@@ -89,10 +123,12 @@ Check that an address is really ours before allowing it.
 - The site reader only fetches the supported sites over https, checks every redirect, passes nothing of the visitor on,
   gives pages only to the website, caps sizes and times, and limits each visitor to 240 pages and 600 pictures a minute
   (`tests/webWorker.test.ts`). A program can fake the website's name, so the site list and limits are the real protection.
+- Accounts: see above. There is nothing to compare people by, so changing your own data can't affect anyone else. If
+  that ever changes, nothing a browser sends may decide a score or a place.
 - The website only runs its own scripts, can't be framed, and only talks to Supabase and the site reader (`_headers`).
 - The key in `.env.production` is public by design. The secret key is never in the website or the repo.
 
 ## Local development
 
 `npm run dev:web` (after collecting titles into `web-data`) serves the website on http://localhost:5174 with the real site reader code
-and a local copy of the database (no accounts needed). `.env.development` or `.env.local` values would override that.
+and a local copy of the database. Accounts made there work, and are forgotten when it stops. `.env.development` or `.env.local` values would override that.

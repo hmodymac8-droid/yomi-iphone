@@ -3,10 +3,16 @@
  * (api.ts) instead of by the Windows app.
  */
 import { webApi, webImage } from './api'
+import { accountApi, startAccount } from './account'
 
-const w = window as unknown as { api: unknown; yomiWebImage: typeof webImage }
+const w = window as unknown as {
+  api: unknown
+  yomiWebImage: typeof webImage
+  yomiAccount: typeof accountApi
+}
 w.api = webApi
 w.yomiWebImage = webImage
+w.yomiAccount = accountApi
 // (the theme is applied before the screens draw, as the app's own page does)
 try {
   document.documentElement.classList.add(
@@ -17,4 +23,5 @@ try {
 }
 document.documentElement.classList.add('web')
 
+startAccount()
 void import('../renderer/src/main')

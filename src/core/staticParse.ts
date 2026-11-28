@@ -571,6 +571,14 @@ export function parseMeta(html: string, pageUrl: string): SeriesMeta {
     }
   })
 
+  // the themes' own genre boxes, read before anything is cut away (some pages sit inside a box whose name says
+  // "menu" or "sidebar"), plus MangaDemon's plain list and MangaGeko's categories
+  if (!genres.length)
+    genres = $('.genres-content a, .genres-list li, .categories a[href*="genre_included="]')
+      .toArray()
+      .map((el) => clean($(el).text()))
+      .filter(ok)
+
   // 2. the page's own genre block, away from menus
   $('header, nav, footer, aside, [class*="menu"], [class*="dropdown"], [id*="menu"], [class*="sidebar"], [class*="footer"]').remove()
   if (!genres.length) {

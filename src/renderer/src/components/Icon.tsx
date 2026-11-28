@@ -20,6 +20,7 @@ const PATHS: Record<string, string> = {
   pip: 'M4 5h16v14H4zM12 12h6v5h-6z',
   pin: 'M9 3h6v7l3 3v2h-5l-1 6-1-6H6v-2l3-3z',
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6',
+  user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-4 3.5-6 8-6s8 2 8 6',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5',
   play: 'M7 4l13 8-13 8z',
   chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',

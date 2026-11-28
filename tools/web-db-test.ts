@@ -13,10 +13,17 @@ import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm'
 import { collectedCatalog } from './webData.ts'
+import { isBlocked, isHiddenGenre, noVotes, unpackNames } from '../src/core/contentFilter.ts'
 import { normalizeTitle } from '../src/core/repair.ts'
 
 const dir = process.argv[2]
 const { sites, groups } = collectedCatalog(dir, console.log)
+// nothing the content filter leaves out is in it
+const names = unpackNames(readFileSync('resources/content-filter.bin'))
+for (const g of groups) {
+  assert.ok(!isBlocked(g.title_key, g.title, noVotes(), names), 'a hidden title: ' + g.title)
+  assert.deepEqual(g.genres.filter(isHiddenGenre), [], g.title)
+}
 console.log(`built: ${sites.length} sites, ${groups.length} titles`)
 
 const db = new PGlite({ extensions: { pg_trgm } })

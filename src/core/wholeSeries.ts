@@ -4,6 +4,7 @@
  * asked for the way the site's own page does: its "full list" address, or its numbered pages. A list that still looks
  * cut short is never shown as if it were complete: the answer is null.
  */
+import * as cheerio from 'cheerio'
 import type { SeriesDetail } from '../preload/index.d'
 import { dataChapters, parseMeta, parseSeries } from './staticParse'
 import { finalizeChapters, looksIncomplete } from './chapters'
@@ -20,7 +21,6 @@ import { staticSeries, type GetPage } from './series'
 const KNOWN_SITES: Record<string, { whole?: true; opaque?: true }> = {
   'flamecomics.xyz': { whole: true },
   'lagoonscans.com': { whole: true },
-  'weebcentral.com': { whole: true, opaque: true },
   'rokaricomics.com': { whole: true },
   'genztoons.org': { opaque: true },
   'timelesstoons.org': { opaque: true },
@@ -42,6 +42,26 @@ export function declaredTotal(html: string): number {
   return m ? Number(m[1]) : 0
 }
 
+/**
+ * WeebCentral's own list, newest first, as it is: every link to a chapter is one of this series', whatever it is called
+ * ("# 52", "S2 - Chapter 5", "Volume 3"). Its numbers start again each season, so chapters are never put together by
+ * number.
+ */
+export function weebCentralChapters(
+  html: string,
+  pageUrl: string
+): { title: string; url: string }[] {
+  const $ = cheerio.load(html)
+  const found = new Map<string, { title: string; url: string }>()
+  $('a[href*="/chapters/"]').each((_, a) => {
+    const at = new URL($(a).attr('href') ?? '', pageUrl)
+    const title = $(a).find('span.grow > span').first().text().replace(/\s+/g, ' ').trim()
+    if (at.origin === new URL(pageUrl).origin && title && !found.has(at.href))
+      found.set(at.href, { title: title.slice(0, 80), url: at.href })
+  })
+  return [...found.values()]
+}
+
 export async function wholeSeries(
   fetchPage: GetPage,
   src: { chapterRe: string },
@@ -53,7 +73,8 @@ export async function wholeSeries(
   const get: GetPage = (u, method = 'GET') =>
     u === url && method === 'GET' ? (first ??= fetchPage(u)) : fetchPage(u, method)
 
-  const quick = await staticSeries(get, src, url, slug)
+  const weeb = new URL(url).hostname.replace(/^www\./, '') === 'weebcentral.com'
+  const quick = weeb ? null : await staticSeries(get, src, url, slug)
   if (quick) return quick
   try {
     const r = await get(url)
@@ -61,28 +82,33 @@ export async function wholeSeries(
     const page = parseSeries(r.html, url, src.chapterRe)
     const site = KNOWN_SITES[new URL(url).hostname.replace(/^www\./, '')] ?? {}
     const flat = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '')
+    const details = (): Omit<SeriesDetail, 'chapters'> => ({
+      url,
+      title: page.title,
+      cover: page.cover,
+      description: page.description,
+      ...parseMeta(r.html, url)
+    })
     const done = (list: { title: string; url: string }[], total: number): SeriesDetail | null => {
       const chapters = finalizeChapters(list, slug, url)
       if (chapters.length === 0 || (!site.whole && looksIncomplete(chapters))) return null
       if (total > 0 && chapters.length < total * 0.9) return null
-      return {
-        url,
-        title: page.title,
-        cover: page.cover,
-        description: page.description,
-        ...parseMeta(r.html, url),
-        chapters
-      }
+      return { ...details(), chapters }
     }
 
     // WeebCentral: the page shows the newest few, a button asks …/full-chapter-list for all of them
-    const full = /hx-get="([^"]+\/full-chapter-list)"/.exec(r.html)?.[1]
-    if (full) {
-      const at = new URL(full, url)
-      if (at.origin !== new URL(url).origin) return null
-      const all = await get(at.href)
-      if (all.status !== 200) return null
-      return done(parseSeries(all.html, url, src.chapterRe).chapters, 0)
+    if (weeb) {
+      const full = /hx-get="([^"]+\/full-chapter-list)"/.exec(r.html)?.[1]
+      let html = r.html
+      if (full) {
+        const at = new URL(full, url)
+        if (at.origin !== new URL(url).origin) return null
+        const all = await get(at.href)
+        if (all.status !== 200) return null
+        html = all.html
+      }
+      const chapters = weebCentralChapters(html, url)
+      return chapters.length > 0 ? { ...details(), chapters } : null
     }
 
     // "View all chapters" on a page of its own (MangaGeko)

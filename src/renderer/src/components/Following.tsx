@@ -5,7 +5,7 @@ import type {
   ProgressRecord,
   SourceInfo
 } from '../../../preload/index.d'
-import { OpenChapter, OpenSeries, continueChapter, coverSrc, readerFor, timeAgo } from '../lib'
+import { IS_WEB, OpenChapter, OpenSeries, continueChapter, coverSrc, readerFor, timeAgo } from '../lib'
 import { num, t } from '../i18n'
 
 interface Props {
@@ -90,6 +90,8 @@ export default function Following({ onOpen, onRead }: Props): React.JSX.Element 
     window.api.listSources().then(setSources)
     return window.api.onUpdates(load) // refreshes while the background checker finds new chapters
   }, [])
+  // on the web: another device's changes arrived
+  useEffect(() => (IS_WEB ? window.api.onUpdates(() => load()) : undefined), [])
 
   const seriesOf = (f: FollowInfo): OpenSeries => ({
     title: f.title,

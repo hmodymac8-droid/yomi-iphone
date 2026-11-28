@@ -29,6 +29,8 @@ import {
   type SeriesType
 } from '../core/staticParse'
 import { readSitemapFile } from './sitemap'
+import { nameList } from './nameList'
+import { addVote, isBlocked, isCareless, isHiddenGenre, noVotes, type Votes } from '../core/contentFilter'
 import {
   backupIfEmpty,
   dataLog,
@@ -1543,7 +1545,9 @@ function* groupsWork(q: string, sourceIds: string[], sort: SortKind): Generator<
       }
     }
   }
-  const groups = [...map.values()]
+  // adult content, Boys' Love and Girls' Love are left out of every list (search, Discover, suggestions, top lists)
+  const hide = yield* blockedKeysWork()
+  const groups = [...map.values()].filter((g) => !hide.has(g.key))
   // A site that is down gives its place to a healthy one, unless you pinned it. The choice is saved with the
   // search, and thrown away when a source's status changes.
   const pins = pinMap()
@@ -1792,6 +1796,56 @@ function genresOf(g: Grp, m: Record<string, SeriesMeta> = loadMeta()): string[] 
   if (out.size === 0) for (const x of all) for (const n of x.cg) out.add(n)
   return out.size ? [...out] : NO_GENRES
 }
+/*
+ * The names left out of every list (core/contentFilter.ts), worked out from ALL the sites together: a title one site
+ * calls Adult stays hidden when only another site is being searched. What each entry says is kept until it changes.
+ */
+const voteMemo = new WeakMap<SeriesEntry, { info: EntryInfo; votes: Votes }>()
+const NOTHING = noVotes()
+const VOTE_KINDS = Object.keys(NOTHING) as (keyof Votes)[]
+let blockedMemo: { v: string; keys: Set<string> } | null = null
+function* blockedKeysWork(): Generator<void, Set<string>, void> {
+  const m = loadMeta()
+  const s = load()
+  const v = catalogVersion + ':' + metaVersion + ':' + genreIndexVersion()
+  if (blockedMemo?.v === v) return blockedMemo.keys
+  const names = nameList()
+  const keys = new Set<string>()
+  // only titles some site says something about need counting
+  const votes = new Map<string, Votes>()
+  let n = 0
+  for (const src of s.sources) {
+    const careless = isCareless(src.baseUrl)
+    for (const e of s.series[src.id] ?? []) {
+      if (++n % SLICE_EVERY === 0) yield
+      const key = titleKey(e)
+      if (keys.has(key)) continue
+      if (isBlocked(key, e.title, NOTHING, names)) {
+        keys.add(key)
+        continue
+      }
+      const info = entryInfo(e, m)
+      if (info.mg.length === 0 && info.cg.length === 0) continue
+      let mine = voteMemo.get(e)
+      if (mine?.info !== info) {
+        mine = { info, votes: noVotes() }
+        addVote(mine.votes, [...info.mg, ...info.cg], careless)
+        voteMemo.set(e, mine)
+      }
+      const all = votes.get(key)
+      if (!all) votes.set(key, { ...mine.votes })
+      else for (const k of VOTE_KINDS) all[k] += mine.votes[k]
+    }
+  }
+  n = 0
+  for (const [key, all] of votes) {
+    if (++n % SLICE_EVERY === 0) yield
+    if (isBlocked(key, '', all, names)) keys.add(key)
+  }
+  blockedMemo = { v, keys }
+  return keys
+}
+
 const kindMemo = new WeakMap<
   Grp[],
   { v: string; kinds: (SeriesType | null)[]; genres: string[][] }
@@ -1874,7 +1928,7 @@ function filtered(groups: Grp[], kind: SeriesType | undefined, genre: string | u
     if (genreOk && kOk) keep.push(groups[i])
   }
   const genres = [...byGenre.entries()]
-    .filter(([, n]) => n > 0)
+    .filter(([name, n]) => n > 0 && !isHiddenGenre(name))
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, 80)
     .map(([name, count]) => ({ name, count }))

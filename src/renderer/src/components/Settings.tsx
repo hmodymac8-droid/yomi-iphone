@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { currentLang, num, setLang, t } from '../i18n'
 import { IS_WEB } from '../lib'
+import { AccountDialog, AccountSetting } from './Account'
 import type {
   AniListImportResult,
   AniListStatus,
@@ -13,6 +14,7 @@ import type {
 export default function Settings(): React.JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [sources, setSources] = useState<SourceInfo[]>([])
+  const [accountOpen, setAccountOpen] = useState(false)
 
   useEffect(() => {
     void window.api.getSettings().then(setSettings)
@@ -66,6 +68,9 @@ export default function Settings(): React.JSX.Element {
           ))}
         </div>
       </section>
+
+      <AccountSetting onOpen={() => setAccountOpen(true)} />
+      {accountOpen && <AccountDialog onClose={() => setAccountOpen(false)} />}
 
       {/* the rest are Windows app settings */}
       {!IS_WEB && (

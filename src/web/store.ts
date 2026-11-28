@@ -1,6 +1,7 @@
 /*
  * What the web version remembers for you, kept in this browser only (like the app keeps it on your PC): reading
- * progress, followed series, settings and recently opened chapter lists. Nothing of it is sent anywhere.
+ * progress, followed series, settings and recently opened chapter lists. Nothing of it is sent anywhere, unless you
+ * sign in to an account (account.ts), which then keeps it the same on your devices.
  */
 import type {
   AppSettings,
@@ -11,10 +12,17 @@ import type {
   ProgressRecord,
   SeriesDetail
 } from '../preload/index.d'
+import type { Follow, Value } from '../core/syncLogic'
 
-const PREFIX = 'yomi.web.'
+export const PREFIX = 'yomi.web.'
 
-function read<T>(key: string, fallback: T): T {
+let changed: (kind: 'progress' | 'follow', key: string) => void = () => undefined
+/** Called with everything you change (not with what arrives from another device). */
+export function onChange(cb: (kind: 'progress' | 'follow', key: string) => void): void {
+  changed = cb
+}
+
+export function read<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(PREFIX + key)
     return raw ? (JSON.parse(raw) as T) : fallback
@@ -23,7 +31,7 @@ function read<T>(key: string, fallback: T): T {
   }
 }
 
-function write(key: string, value: unknown): void {
+export function write(key: string, value: unknown): void {
   try {
     localStorage.setItem(PREFIX + key, JSON.stringify(value))
   } catch {
@@ -34,6 +42,14 @@ function write(key: string, value: unknown): void {
     } catch {
       /* not remembered this time */
     }
+  }
+}
+
+export function remove(key: string): void {
+  try {
+    localStorage.removeItem(PREFIX + key)
+  } catch {
+    /* storage blocked */
   }
 }
 
@@ -57,14 +73,19 @@ export function progressSave(p: ProgressPatch): void {
     updatedAt: Date.now(),
     hidden: false
   }
-  // a few hundred series at most: the oldest go first
+  write('progress', newest(all))
+  changed('progress', p.seriesUrl)
+}
+
+/** A few hundred series at most: the oldest go first (from this browser; an account keeps them). */
+function newest(all: Progress): Progress {
   const keys = Object.keys(all)
   if (keys.length > 500)
     for (const k of keys
       .sort((a, b) => all[a].updatedAt - all[b].updatedAt)
       .slice(0, keys.length - 500))
       delete all[k]
-  write('progress', all)
+  return all
 }
 
 export function progressRecent(limit: number): ProgressRecord[] {
@@ -79,15 +100,11 @@ export function progressHide(url: string): void {
   if (all[url]) {
     all[url].hidden = true
     write('progress', all)
+    changed('progress', url)
   }
 }
 
 // ---- followed series ----
-interface Follow extends FollowMeta {
-  following: boolean
-  category?: FollowCategory
-  at: number
-}
 type Follows = Record<string, Follow>
 
 const asInfo = (f: Follow): FollowInfo => ({
@@ -113,17 +130,51 @@ export function followGet(url: string): FollowInfo | null {
 export function followSet(meta: FollowMeta, following: boolean): void {
   const all = read<Follows>('follows', {})
   if (following)
-    all[meta.seriesUrl] = { ...all[meta.seriesUrl], ...meta, following: true, at: Date.now() }
+    all[meta.seriesUrl] = {
+      ...all[meta.seriesUrl],
+      ...meta,
+      following: true,
+      at: Date.now(),
+      changed: Date.now()
+    }
   else delete all[meta.seriesUrl]
   write('follows', all)
+  changed('follow', meta.seriesUrl)
 }
 
 export function followCategory(url: string, category: FollowCategory): void {
   const all = read<Follows>('follows', {})
   if (all[url]) {
     all[url].category = category
+    all[url].changed = Date.now()
     write('follows', all)
+    changed('follow', url)
   }
+}
+
+// ---- for the account (account.ts): the same things, one at a time ----
+const SHELF = { progress: 'progress', follow: 'follows' } as const
+
+export function syncGet(kind: 'progress' | 'follow', key: string): Value | null {
+  const all = read<Record<string, Value>>(SHELF[kind], {})
+  return Object.hasOwn(all, key) ? all[key] : null
+}
+export function syncSet(kind: 'progress' | 'follow', key: string, value: Value | null): void {
+  const all = read<Record<string, Value>>(SHELF[kind], {})
+  if (value === null) delete all[key]
+  else all[key] = value
+  write(SHELF[kind], kind === 'progress' ? newest(all as Progress) : all)
+}
+export function syncAll(): { kind: 'progress' | 'follow'; key: string }[] {
+  return (['progress', 'follow'] as const).flatMap((kind) =>
+    Object.keys(read<Record<string, Value>>(SHELF[kind], {})).map((key) => ({ kind, key }))
+  )
+}
+/** Forgets what was read and followed in this browser. */
+export function clearThings(): void {
+  remove('progress')
+  remove('follows')
+  remove('series')
 }
 
 // ---- settings ----

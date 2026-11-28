@@ -124,3 +124,38 @@ test('ManhuaPlus and WeebCentral: the page list comes from the address their own
   )
   assert.deepEqual(r2.chapter?.pages, ['https://p.example/a.png'])
 })
+
+test('WeebCentral: every chapter is listed, whatever it is called, and seasons are kept apart', async () => {
+  const u = 'https://weebcentral.com/series/ABC/Heart-Gear'
+  const listUrl = 'https://weebcentral.com/series/ABC/full-chapter-list'
+  const row = (id: string, name: string): string =>
+    '<a href="/chapters/' +
+    id +
+    '"><span class="me-2"><img></span><span class="grow flex"><span class="">' +
+    name +
+    '</span><span><svg></svg><span>Last Read</span></span></span><time>2024</time></a>'
+  const names = ['S2 - Chapter 2', 'S2 - Chapter 1', '# 52', 'Volume 3', 'Chapter 2', 'Chapter 1']
+  const list = names.map((n, i) => row('C' + i, n)).join('')
+  const long = site({
+    [u]:
+      '<h1>Heart Gear</h1>' +
+      row('C0', names[0]) +
+      '<button hx-get="' +
+      listUrl +
+      '">Show All Chapters</button>',
+    [listUrl]: list
+  })
+  const d = await wholeSeries(long.get, { chapterRe: RE }, u, 'heartgear')
+  assert.deepEqual(
+    d?.chapters.map((c) => c.title),
+    names
+  )
+  assert.equal(d?.chapters[0].url, 'https://weebcentral.com/chapters/C0')
+  const short = site({ [u]: '<h1>Heart Gear</h1>' + list })
+  assert.equal(
+    (await wholeSeries(short.get, { chapterRe: RE }, u, 'heartgear'))?.chapters.length,
+    6
+  )
+  const none = site({ [u]: '<h1>Heart Gear</h1>' })
+  assert.equal(await wholeSeries(none.get, { chapterRe: RE }, u, 'heartgear'), null)
+})

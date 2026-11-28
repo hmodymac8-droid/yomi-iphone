@@ -12,7 +12,8 @@ import type {
   MangaApi,
   SearchResult,
   SeriesDetail,
-  SourceInfo
+  SourceInfo,
+  UpdateStatus
 } from '../preload/index.d'
 import type { GetPage } from '../core/series'
 import { wholeSeries } from '../core/wholeSeries'
@@ -23,6 +24,7 @@ import { normalizeTitle } from '../core/repair'
 import { upgradeCover } from '../core/staticParse'
 import { SUPABASE_ANON_KEY, SUPABASE_URL, WORKER_URL } from './config'
 import { pictureSite } from '../core/pictureHosts'
+import { whenSynced } from './account'
 import * as store from './store'
 
 const noop = (): void => undefined
@@ -130,6 +132,13 @@ const emptySearch: SearchResult = {
 }
 const idleUpdate: AppUpdateState = { state: 'none', current: 'web' }
 
+const updates = (): UpdateStatus => ({
+  checking: false,
+  lastChecked: 0,
+  autoDownload: false,
+  following: store.followList().length
+})
+
 export const webApi = {
   isWeb: true,
   isMini: false,
@@ -231,14 +240,10 @@ export const webApi = {
   followCategory: async (url, c) => store.followCategory(url, c),
   followAutoDownload: async () => undefined,
   updatesCheck: async () => undefined,
-  updatesStatus: async () => ({
-    checking: false,
-    lastChecked: 0,
-    autoDownload: false,
-    following: store.followList().length
-  }),
+  updatesStatus: async () => updates(),
   updatesSetAutoDownload: async () => undefined,
-  onUpdates: off,
+  // (the screens show again what they show from here when another device's changes arrive)
+  onUpdates: (cb) => whenSynced(() => cb(updates())),
   getSettings: async () => store.getSettings(),
   setSettings: async (patch) => store.setSettings(patch),
   statsTime: async () => undefined,

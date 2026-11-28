@@ -8,7 +8,7 @@ import type {
   SourceInfo,
   UpdateStatus
 } from '../../../preload/index.d'
-import { OpenChapter, OpenSeries, fallbackCover, coverSrc, shortSites } from '../lib'
+import { IS_WEB, OpenChapter, OpenSeries, fallbackCover, coverSrc, shortSites } from '../lib'
 import { ago, isRtl, num, t } from '../i18n'
 import Featured from './Featured'
 import GenreProgress from './GenreProgress'
@@ -487,6 +487,7 @@ export default function Browse({
     return window.api.onUpdates((s) => {
       setUpd(s)
       window.api.followList().then(setFollows)
+      if (IS_WEB) window.api.progressRecent(12).then(setRecent) // (another device's reading arrived)
     })
   }, [])
 

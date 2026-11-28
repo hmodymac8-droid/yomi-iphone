@@ -15,6 +15,7 @@ import type { MiniSession, SiteHealth, SourceInfo, UpdateStatus } from '../../pr
 import logo from './assets/yomi-logo.png'
 import { Icon } from './components/Icon'
 import { ThemeToggle } from './components/ThemeToggle'
+import { AccountButton, AccountDialog } from './components/Account'
 import { ago, num, t } from './i18n'
 
 type View =
@@ -190,6 +191,7 @@ function AppInner({ mini }: { mini: boolean }): React.JSX.Element {
   const [q, setQ] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
   const [quick, setQuick] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
   useEffect(() => {
     const h = (e: KeyboardEvent): void => {
       // Ctrl+P: Quick Open (jump to a screen or any series)
@@ -454,6 +456,7 @@ function AppInner({ mini }: { mini: boolean }): React.JSX.Element {
           <button className="qobtn" onClick={() => setQuick(true)} title={t('Quick Open: jump to any screen or series (Ctrl+P)')}>
             <kbd>Ctrl P</kbd>
           </button>
+          {!mini && <AccountButton onClick={() => setAccountOpen(true)} />}
           <ThemeToggle />
         </header>
       )}
@@ -541,6 +544,7 @@ function AppInner({ mini }: { mini: boolean }): React.JSX.Element {
           </div>
         )}
       </div>
+      {accountOpen && <AccountDialog onClose={() => setAccountOpen(false)} />}
       {quick && (
         <QuickOpen
           screens={nav.map((n) => ({ id: n.id, label: n.label, icon: n.icon }))}
