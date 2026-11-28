@@ -16,7 +16,7 @@
  */
 
 export interface Env {
-  /** Comma-separated website addresses allowed to read answers, e.g. "https://yomi-web.pages.dev". */
+  /** Comma-separated website addresses allowed to read answers, e.g. "https://read.yomi-reader.workers.dev". */
   ALLOWED_ORIGINS?: string
   /** Cloudflare's rate limiter (wrangler.toml): how often one visitor may ask. Missing in local tests. */
   LIMITER?: { limit(o: { key: string }): Promise<{ success: boolean }> }
@@ -26,11 +26,8 @@ export interface Env {
 export const SITES: Record<string, { pictures?: string[] }> = {
   'ww3.mangafreak.me': {},
   'mangapill.com': { pictures: ['cdn.readdetectiveconan.com'] },
-  'webtoonclub.com': {},
+  'www.mangaread.org': {},
   'kuramanga.com': {},
-  'projectsuki.com': {},
-  'azorafly.com': {},
-  'olympustaff.com': {},
   'mangadar.com': {}
 }
 

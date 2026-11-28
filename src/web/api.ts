@@ -18,6 +18,7 @@ import { staticSeries, type GetPage } from '../core/series'
 import { plainChapter } from '../core/chapter'
 import { titleFromUrl } from '../core/chapters'
 import { normalizeTitle } from '../core/repair'
+import { upgradeCover } from '../core/staticParse'
 import { SUPABASE_ANON_KEY, SUPABASE_URL, WORKER_URL } from './config'
 import * as store from './store'
 
@@ -52,7 +53,7 @@ interface SiteRow {
 let sitesP: Promise<SiteRow[]> | null = null
 function sites(): Promise<SiteRow[]> {
   sitesP ??= rest<SiteRow[]>(
-    'sites?select=id,name,base_url,lang,chapter_re,image_proxy,title_count&order=sort_order'
+    'web_sites?select=id,name,base_url,lang,chapter_re,image_proxy,title_count&order=sort_order'
   ).catch((e) => {
     sitesP = null
     throw e
@@ -150,15 +151,22 @@ export const webApi = {
     })),
   search: async (q, sourceIds, sort, offset, limit, kind, genre) => {
     try {
-      return await rest<SearchResult>('rpc/search_titles', {
+      const r = await rest<SearchResult>('rpc/web_search_titles', {
         q: normalizeTitle(q).slice(0, 100),
         only_sites: sourceIds.slice(0, 40),
-        sort: sort === 'genre' ? 'mix' : sort,
+        // "Mixed" is 'site' in the app; one site on its own (and no search) really is in the site's order
+        sort:
+          sort === 'genre' || (sort === 'site' && (q.trim() !== '' || sourceIds.length !== 1))
+            ? 'mix'
+            : sort,
         off: offset,
         lim: limit,
         want_kind: kind ?? null,
         want_genre: genre ?? null
       })
+      // the catalog keeps the small cover: show the bigger original, the small one if it fails (as in the app)
+      for (const h of r.hits) if (h.coverFallback) h.cover = upgradeCover(h.coverFallback)
+      return r
     } catch {
       return emptySearch
     }

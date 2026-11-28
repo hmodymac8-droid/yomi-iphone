@@ -37,7 +37,9 @@ async function picture(url: string, referer?: string): Promise<string> {
     })
     const type = r.headers.get('content-type') ?? ''
     const size = (await r.arrayBuffer()).byteLength
-    return r.ok && type.startsWith('image/') && size > 5000 ? `ok ${Math.round(size / 1024)}KB` : `no ${r.status} ${type.split(';')[0]} ${size}B`
+    return r.ok && type.startsWith('image/') && size > 5000
+      ? `ok ${Math.round(size / 1024)}KB`
+      : `no ${r.status} ${type.split(';')[0]} ${size}B`
   } catch (e) {
     return 'error ' + (e instanceof Error ? e.message : String(e)).slice(0, 60)
   }
@@ -56,7 +58,13 @@ for (const src of cat.sources) {
   // a few series: some are short, new or empty
   for (const s of [list[0], list[7], list[19], list[33]].filter(Boolean)) {
     try {
-      const slug = new URL(s.url).pathname.split('/').filter(Boolean).pop()!.replace(/-[0-9a-f]{24}$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '')
+      const slug = new URL(s.url).pathname
+        .split('/')
+        .filter(Boolean)
+        .pop()!
+        .replace(/-[0-9a-f]{24}$/, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '')
       const d = await staticSeries(get, { chapterRe: src.chapterRe ?? '' }, s.url, slug)
       if (!d || d.chapters.length === 0) {
         row.series = 'no chapters (plain request): ' + s.url

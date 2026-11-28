@@ -1,0 +1,11 @@
+# Yomi web: the website itself (dist-web/, made by "npm run build:web"). It only serves files: no code runs, so its
+# requests are free and unlimited, and its address belongs to this Cloudflare account.
+#   deploy:  npx wrangler deploy     (from this folder)   ->   https://read.yomi-reader.workers.dev
+name = "read"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "../../dist-web"
+not_found_handling = "single-page-application"

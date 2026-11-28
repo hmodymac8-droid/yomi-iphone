@@ -22,7 +22,8 @@
     "dev:web": "vite --config vite.web.config.ts",
     "build:web": "vite build --config vite.web.config.ts",
     "test:db": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/register-ts-ext.mjs tools/web-db-test.ts",
-    "web:upload": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/register-ts-ext.mjs tools/web-upload.ts"
+    "web:upload": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/register-ts-ext.mjs tools/web-upload.ts",
+    "test:sites": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/register-ts-ext.mjs tools/web-strict.ts"
   },
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",

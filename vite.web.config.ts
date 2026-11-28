@@ -67,12 +67,12 @@ function devHelpers(): Plugin {
               )
           }
           await load(
-            'sites',
+            'web_sites',
             c.sites,
             'id,name,base_url,lang,chapter_re,image_proxy,sort_order,title_count'
           )
           await load(
-            'title_groups',
+            'web_title_groups',
             c.groups,
             'title_key,title,cover,cover_fallback,cover_referer,entries,site_ids,n_sites,kind,genres,mix,pos'
           )
@@ -96,7 +96,7 @@ function devHelpers(): Plugin {
             res.end(Buffer.from(await r.arrayBuffer()))
             return
           }
-          if (url.startsWith('/rest/v1/rpc/search_titles') && req.method === 'POST') {
+          if (url.startsWith('/rest/v1/rpc/web_search_titles') && req.method === 'POST') {
             const body = await new Promise<string>((ok) => {
               let s = ''
               req.on('data', (d) => (s += d))
@@ -105,7 +105,7 @@ function devHelpers(): Plugin {
             const a = JSON.parse(body || '{}')
             const pg = await catalog()
             const r = await pg.query(
-              'select public.search_titles(q => $1, only_sites => $2, sort => $3, off => $4, lim => $5, want_kind => $6, want_genre => $7) as r',
+              'select public.web_search_titles(q => $1, only_sites => $2, sort => $3, off => $4, lim => $5, want_kind => $6, want_genre => $7) as r',
               [
                 a.q ?? '',
                 a.only_sites ?? [],
@@ -120,10 +120,10 @@ function devHelpers(): Plugin {
             res.end(JSON.stringify(r.rows[0].r))
             return
           }
-          if (url.startsWith('/rest/v1/sites')) {
+          if (url.startsWith('/rest/v1/web_sites')) {
             const pg = await catalog()
             const r = await pg.query(
-              `select coalesce(json_agg(x order by x.sort_order), '[]') as r from (select id, name, base_url, lang, chapter_re, image_proxy, title_count, sort_order from public.sites) x`
+              `select coalesce(json_agg(x order by x.sort_order), '[]') as r from (select id, name, base_url, lang, chapter_re, image_proxy, title_count, sort_order from public.web_sites) x`
             )
             res.setHeader('Content-Type', 'application/json')
             res.end(JSON.stringify(r.rows[0].r))

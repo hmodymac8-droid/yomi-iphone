@@ -985,3 +985,26 @@ select { cursor: pointer; }
 
 /* Web version: what only the Windows app can do is hidden (adding sites, site list and checks, downloads, mini window) */
 .web [data-desktop], .web .addsite, .web .sitedir, .web .sitesbar, .web .updbar, .web .chapter .dl, .web .stage { display: none !important; }
+
+/* Narrow windows and phones: the title and the filters stack instead of running past the edge */
+@media (max-width: 900px) {
+  .sechead.gridtop { flex-direction: column; align-items: stretch; }
+  .sechead.gridtop .secact { justify-content: flex-start; min-width: 0; }
+  .sechead.gridtop .secact > * { max-width: 100%; }
+  .sechead.gridtop .secact select { flex: 1 1 150px; min-width: 0; width: auto; }
+  .langtabs, .kindtabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+}
+@media (max-width: 600px) {
+  .browse, .series { padding-inline: 16px; }
+  .topbar { gap: 12px; overflow-x: visible; }
+  .topbar .logo { height: 28px; }
+  .searchfield { min-width: 0; }
+  .langtabs button { padding: 8px 12px; }
+  .kindtabs button { padding: 8px 9px; }
+  .fitrow, .fitgrid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 18px 12px; }
+  .head { margin-inline: -16px; padding: 20px 16px 24px; gap: 20px; }
+  .head .cover.big { width: 140px; position: static; }
+  .info { width: 100%; }
+  .info h2 { font-size: 28px; overflow-wrap: anywhere; }
+  .pinback { left: -16px; right: -16px; padding-inline: 16px; }
+}

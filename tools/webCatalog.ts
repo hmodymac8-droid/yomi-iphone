@@ -6,15 +6,15 @@
 import { normalizeTitle } from '../src/core/repair.ts'
 import { canonGenres, upgradeCover } from '../src/core/staticParse.ts'
 
-/** The sites that work on the web version (tested: plain requests, Cloudflare's servers, pictures). In this order. */
+/**
+ * The sites the web version offers, in this order. Only sites that passed every check of the strict test (tools/web-strict.ts):
+ * 8 series each, newest and oldest chapter, with the first, middle and last picture loading.
+ */
 export const WEB_SITES: { id: string; imageProxy?: boolean }[] = [
   { id: 'mangafreak' },
   { id: 'mangapill-com', imageProxy: true },
-  { id: 'webtoonclub-com' },
+  { id: 'mangaread-org' },
   { id: 'kuramanga-com' },
-  { id: 'projectsuki-com' },
-  { id: 'azorafly-com' },
-  { id: 'olympustaff-com' },
   { id: 'mangadar-com' }
 ]
 
@@ -39,13 +39,6 @@ export interface SiteRow {
   image_proxy: boolean
   sort_order: number
   title_count: number
-}
-export interface TitleRow {
-  site_id: string
-  url: string
-  title: string
-  cover: string
-  title_key: string
 }
 export interface GroupRow {
   title_key: string
@@ -94,9 +87,8 @@ export function buildWebCatalog(
   cat: AppCatalog,
   meta: AppMeta = {},
   genreIndex: AppGenreIndex = {}
-): { sites: SiteRow[]; titles: TitleRow[]; groups: GroupRow[] } {
+): { sites: SiteRow[]; groups: GroupRow[] } {
   const sites: SiteRow[] = []
-  const titles: TitleRow[] = []
   const groups = new Map<string, GroupRow & { metaGenres: Set<string>; scanGenres: Set<string> }>()
 
   WEB_SITES.forEach((w, order) => {
@@ -120,7 +112,6 @@ export function buildWebCatalog(
       seen.add(e.url)
       count++
       const cover = clip(httpsOnly(e.cover ?? ''), 1000)
-      titles.push({ site_id: src.id, url: e.url, title, cover, title_key: key })
       const k = urlKey(e.url)
       const m = meta[e.url] ?? meta[e.url.replace(/\/$/, '')] ?? meta[e.url + '/']
       const kind: Kind | null = m?.type ?? gi.types?.[k] ?? hostKind
@@ -182,5 +173,5 @@ export function buildWebCatalog(
     row.genres = [...(metaGenres.size ? metaGenres : scanGenres)].slice(0, 30)
     out.push(row)
   }
-  return { sites, titles, groups: out }
+  return { sites, groups: out }
 }

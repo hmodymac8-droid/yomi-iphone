@@ -14,6 +14,13 @@ files:
   - '!.claude/**'
   - '!.github/**'
   - '!share-worker/**'
+  - '!site/**'
+  - '!web/**'
+  - '!dist-web/**'
+  - '!supabase/**'
+  - '!tools/**'
+  - '!tests/**'
+  - '!vite.web.config.ts'
   - '!*.zip'
 asarUnpack:
   - resources/**

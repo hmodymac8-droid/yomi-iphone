@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import worker, { allowedPage, allowedPicture, isChapterPiece } from '../web/worker/src/index.ts'
 
-const ENV = { ALLOWED_ORIGINS: 'https://yomi-web.pages.dev, http://localhost:5174' }
+const ENV = { ALLOWED_ORIGINS: 'https://read.yomi-reader.workers.dev, http://localhost:5174' }
 const SITE = 'https://ww3.mangafreak.me/Manga/Eleceed'
 
 /** A pretend internet: the Worker's outgoing requests are answered by `answer` and remembered. */
@@ -18,7 +18,7 @@ function fakeNet(answer: (url: string, init: RequestInit) => Response): {
 }
 const ask = (
   path: string,
-  origin: string | null = 'https://yomi-web.pages.dev',
+  origin: string | null = 'https://read.yomi-reader.workers.dev',
   method = 'GET'
 ): Promise<Response> =>
   worker.fetch(
@@ -93,7 +93,7 @@ test('a page comes back as data, for Yomi only, with nothing of the visitor pass
   const body = (await r.json()) as { status: number; html: string; finalUrl: string }
   assert.equal(body.status, 200)
   assert.match(body.html, /Eleceed/)
-  assert.equal(r.headers.get('Access-Control-Allow-Origin'), 'https://yomi-web.pages.dev')
+  assert.equal(r.headers.get('Access-Control-Allow-Origin'), 'https://read.yomi-reader.workers.dev')
   assert.equal(r.headers.get('X-Content-Type-Options'), 'nosniff')
   assert.match(r.headers.get('Content-Security-Policy') ?? '', /sandbox/)
   assert.match(r.headers.get('Content-Type') ?? '', /application\/json/)
@@ -108,7 +108,7 @@ test('other websites, other methods and other paths get nothing', async () => {
   assert.equal((await ask(page(SITE), 'https://evil.example')).status, 403)
   assert.equal((await ask(page(SITE), null)).status, 403, 'no Origin: not a browser on Yomi')
   assert.equal((await ask(page('https://evil.example/'))).status, 403)
-  assert.equal((await ask(page(SITE), 'https://yomi-web.pages.dev', 'POST')).status, 405)
+  assert.equal((await ask(page(SITE), 'https://read.yomi-reader.workers.dev', 'POST')).status, 405)
   assert.equal((await ask('/admin')).status, 404)
   assert.equal((await ask(page('https://mangadar.com/wp-login.php', '&m=post'))).status, 403)
 })
@@ -178,7 +178,7 @@ test('someone asking too often is slowed down', async () => {
   const go = (): Promise<Response> =>
     worker.fetch(
       new Request('https://w.example' + page(SITE) + '&n=' + n, {
-        headers: { Origin: 'https://yomi-web.pages.dev' }
+        headers: { Origin: 'https://read.yomi-reader.workers.dev' }
       }),
       env
     )

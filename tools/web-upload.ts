@@ -31,14 +31,12 @@ if (!dir) {
 }
 const read = (f: string): never =>
   existsSync(join(dir, f)) ? JSON.parse(readFileSync(join(dir, f), 'utf8')) : ({} as never)
-const { sites, titles, groups } = buildWebCatalog(
+const { sites, groups } = buildWebCatalog(
   read('catalog.json'),
   read('series-meta.json'),
   read('genre-index.json')
 )
-console.log(
-  `catalog: ${sites.length} sites, ${titles.length} titles, ${groups.length} grouped titles`
-)
+console.log(`catalog: ${sites.length} sites, ${groups.length} titles`)
 for (const s of sites)
   console.log(
     `  ${s.name.padEnd(14)} ${s.title_count} titles${s.image_proxy ? ' (pictures through the Worker)' : ''}`
@@ -93,20 +91,14 @@ async function upsert(table: string, rows: object[], size: number): Promise<void
 }
 
 console.log(`uploading to ${new URL(url).host} (run ${run})`)
-await upsert('sites', sites, 50)
+await upsert('web_sites', sites, 50)
 await upsert(
-  'titles',
-  titles.map((t) => ({ ...t, run })),
-  1000
-)
-await upsert(
-  'title_groups',
+  'web_title_groups',
   groups.map((g) => ({ ...g, run })),
   500
 )
 // what earlier uploads wrote and this one didn't
 const ids = sites.map((s) => s.id).join(',')
-await call('DELETE', `titles?run=neq.${run}&site_id=in.(${ids})`)
-await call('DELETE', `title_groups?run=neq.${run}`)
-await call('DELETE', `sites?id=not.in.(${ids})`)
+await call('DELETE', `web_title_groups?run=neq.${run}`)
+await call('DELETE', `web_sites?id=not.in.(${ids})`)
 console.log('done')

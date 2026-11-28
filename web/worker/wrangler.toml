@@ -8,7 +8,7 @@ preview_urls = false
 
 [vars]
 # The website addresses allowed to read the answers (comma-separated).
-ALLOWED_ORIGINS = "https://yomi-web.pages.dev"
+ALLOWED_ORIGINS = "https://read.yomi-reader.workers.dev"
 
 # How often one visitor may ask: 240 requests a minute (reading a chapter needs a handful).
 [[ratelimits]]
