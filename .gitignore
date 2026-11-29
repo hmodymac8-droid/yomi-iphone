@@ -10,5 +10,6 @@ out
 .claude/
 dist-web
 .env.local
+.env.production
 .wrangler
 web-data
