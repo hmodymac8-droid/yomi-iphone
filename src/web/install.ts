@@ -1,7 +1,7 @@
 /*
  * Putting the website on a phone's home screen (or a computer's desktop), where it opens like an app. The browser does
  * the installing (public/manifest.webmanifest tells it how): Chrome, Edge and Samsung Internet can be asked to by a
- * button, others (iPhone) only from their own menu. Nothing runs in the background.
+ * button, others (iPhone) only from their own menu.
  */
 export interface InstallApi {
   /** 'button': install() works now. 'menu': only from the browser's menu. 'done': this is the installed app. */

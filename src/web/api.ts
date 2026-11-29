@@ -4,7 +4,8 @@
  *   - series pages and chapters are fetched through the Worker (web/worker) and read here with the app's own code
  *     (src/core), so they are understood exactly as in the app
  *   - progress, follows and settings stay in this browser (store.ts)
- * What only the Windows app can do (downloads, the mini window, Discord, updates, adding sites) answers "nothing" and
+ *   - chapters saved for reading without the internet are in this browser too (downloads.ts)
+ * What only the Windows app can do (the mini window, Discord, updates, adding sites) answers "nothing" and
  * its buttons are hidden on the web (see isWeb).
  */
 import type {
@@ -24,6 +25,7 @@ import { upgradeCover } from '../core/staticParse'
 import { SUPABASE_ANON_KEY, SUPABASE_URL, WORKER_URL } from './config'
 import { pictureSite } from '../core/pictureHosts'
 import { whenSynced } from './account'
+import * as downloads from './downloads'
 import * as news from './updates'
 import * as store from './store'
 
@@ -59,10 +61,19 @@ let sitesP: Promise<SiteRow[]> | null = null
 function sites(): Promise<SiteRow[]> {
   sitesP ??= rest<SiteRow[]>(
     'web_sites?select=id,name,base_url,lang,chapter_re,image_proxy,title_count&order=sort_order'
-  ).catch((e) => {
-    sitesP = null
-    throw e
-  })
+  ).then(
+    (list) => {
+      store.write('sites', list)
+      return list
+    },
+    (e) => {
+      sitesP = null
+      // without the internet: the list from last time
+      const last = store.read<SiteRow[]>('sites', [])
+      if (last.length === 0) throw e
+      return last
+    }
+  )
   return sitesP
 }
 /**
@@ -92,6 +103,20 @@ const get: GetPage = async (url, method = 'GET') => {
   return { status: body.status ?? 200, html: body.html, finalUrl: body.finalUrl ?? url }
 }
 
+/** The same for saving chapters, not faster than a site's robots.txt asks (reading one yourself doesn't wait). */
+const GAP: Record<string, number> = { 'weebcentral.com': 10_000 }
+const nextAt: Record<string, number> = {}
+const calmGet: GetPage = async (url, method) => {
+  const host = new URL(url).hostname
+  const gap = GAP[host]
+  if (gap) {
+    const at = Math.max(Date.now(), nextAt[host] ?? 0)
+    nextAt[host] = at + gap
+    await new Promise((r) => setTimeout(r, at - Date.now()))
+  }
+  return get(url, method)
+}
+
 async function readSeries(sourceId: string, url: string): Promise<SeriesDetail> {
   const site = (await sites()).find((s) => s.id === sourceId)
   if (!site) throw new Error('This site is not on the web version yet')
@@ -105,14 +130,17 @@ async function readSeries(sourceId: string, url: string): Promise<SeriesDetail> 
 }
 
 const chapterCache = new Map<string, Promise<string[]>>()
-async function readChapter(url: string): Promise<{ title: string; pages: string[] }> {
+async function readChapter(
+  url: string,
+  ask: GetPage = get
+): Promise<{ title: string; pages: string[] }> {
   const feed = webFeed(url)
   if (feed) {
-    const c = await feedChapter(get, feed.def, feed.origin, url)
+    const c = await feedChapter(ask, feed.def, feed.origin, url)
     if (c.pages.length === 0) throw new Error('No pages were found in this chapter')
     return c
   }
-  const { chapter, fault } = await plainChapter(get, url)
+  const { chapter, fault } = await plainChapter(ask, url)
   if (fault) throw new Error(fault.detail)
   if (!chapter) throw new Error('This chapter has no pages')
   if (chapter.locked) throw new Error(chapter.locked)
@@ -132,6 +160,12 @@ const slugOf = (url: string): string =>
   titleFromUrl(url)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '')
+
+/** How chapters are saved for reading without the internet (downloads.ts). */
+export const chapterReader: downloads.Reader = {
+  pages: async (url) => (await readChapter(url, calmGet)).pages,
+  image: webImage
+}
 
 /** How new chapters are looked for (updates.ts). */
 export const newsReader: news.Reader = {
@@ -185,7 +219,7 @@ export const webApi = {
       for (const h of r.hits) if (h.coverFallback) h.cover = upgradeCover(h.coverFallback)
       return r
     } catch {
-      return emptySearch
+      return { ...emptySearch, unreachable: true }
     }
   },
   enrich: async () => [],
@@ -216,7 +250,10 @@ export const webApi = {
     if (!p) {
       p = readChapter(url)
         .then((c) => c.pages.slice(0, 3))
-        .catch(() => [])
+        .catch(() => {
+          chapterCache.delete(url) // (asked again next time: the internet may be back)
+          return []
+        })
       chapterCache.set(url, p)
       if (chapterCache.size > 20) chapterCache.delete(chapterCache.keys().next().value!)
     }
@@ -292,23 +329,25 @@ export const webApi = {
   malInfo: async () => null,
   malTop: async () => [],
 
+  // ---- chapters saved on this device ----
+  downloadEnqueue: downloads.enqueue,
+  downloadList: downloads.list,
+  downloadGet: downloads.get,
+  downloadCancel: downloads.cancel,
+  downloadRemove: (id) => downloads.remove([id]),
+  downloadRemoveMany: downloads.remove,
+  downloadGetPaused: async () => downloads.paused(),
+  downloadSetPaused: async (on) => downloads.setPaused(on),
+  onDownload: downloads.onDownload,
+  offlineGet: async () => navigator.onLine === false,
+
   // ---- only in the Windows app ----
   shareCreate: async () => {
     throw new Error('Sharing works in the Windows app')
   },
-  downloadEnqueue: async () => undefined,
-  downloadList: async () => [],
-  downloadGet: async () => null,
-  downloadCancel: async () => undefined,
-  downloadRemove: async () => undefined,
-  downloadRemoveMany: async () => undefined,
-  downloadGetPaused: async () => false,
-  downloadSetPaused: async () => false,
   downloadExportCbz: async () => null,
   downloadGetConcurrency: async () => 1,
   downloadSetConcurrency: async () => 1,
-  onDownload: off,
-  offlineGet: async () => false,
   offlineSet: async () => false,
   titleAdd: async () => ({ ok: false, error: 'Adding titles works in the Windows app' }),
   titleList: async () => [],

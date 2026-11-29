@@ -287,6 +287,30 @@ async function syncOnce(): Promise<boolean> {
 
 // ---- signing in and out ----
 
+/**
+ * Whether this browser can remember a sign-in (its storage may be turned off or full).
+ * Checked before asking the server: a sign-in that isn't kept would only look as if it worked, and use up a code.
+ */
+function canKeep(): boolean {
+  const test = 'x'.repeat(200_000) // (room for what signing in saves, too)
+  const ok = store.write('test', test) && store.read('test', '') === test
+  store.remove('test')
+  if (ok) keepSafe()
+  return ok
+}
+/**
+ * Asks the browser not to clear Yomi's things by itself (when space runs low, or after a while unused). Some show a
+ * question for it: it is asked when you sign in or save a chapter, once a visit.
+ */
+let askedToKeep = false
+export function keepSafe(): void {
+  if (askedToKeep) return
+  askedToKeep = true
+  store.write('askedToKeep', true)
+  void navigator.storage?.persist?.().catch(() => false)
+}
+const notKept = { ok: false, error: 'storage' } as const
+
 /** This browser now belongs to an account. What was read here without one is added to it. */
 function begin(a: Answer, name: string): void {
   const me: Session = { id: a.id!, name: a.name ?? name, token: a.token! }
@@ -332,6 +356,7 @@ export const accountApi: AccountApi = {
   },
   create: async (name, password) => {
     if (!usable(name, password)) return { ok: false, error: 'empty' }
+    if (!canKeep()) return notKept
     const a = await ask('create', {
       p_name: shownName(name),
       p_key: await nameKey(name),
@@ -344,6 +369,7 @@ export const accountApi: AccountApi = {
   },
   signIn: async (name, password) => {
     if (!usable(name, password)) return { ok: false, error: 'empty' }
+    if (!canKeep()) return notKept
     const a = await ask('sign_in', {
       p_key: await nameKey(name),
       p_pass: await passwordKey(name, password)
@@ -355,6 +381,7 @@ export const accountApi: AccountApi = {
   },
   signInWithCode: async (name, code) => {
     if (!standardName(name) || !code.trim()) return { ok: false, error: 'empty' }
+    if (!canKeep()) return notKept
     const a = await ask('code_sign_in', { p_key: await nameKey(name), p_code: code })
     if (!a.ok || !a.token || !a.code) return failed(a)
     begin(a, shownName(name))
@@ -363,6 +390,7 @@ export const accountApi: AccountApi = {
   },
   reset: async (name, code, password) => {
     if (!usable(name, password) || !code.trim()) return { ok: false, error: 'empty' }
+    if (!canKeep()) return notKept
     const a = await ask('reset', {
       p_key: await nameKey(name),
       p_code: code,
@@ -428,6 +456,7 @@ export function startAccount(): void {
     last = Date.now()
     void syncNow()
   }
+  if (session() && !store.read('askedToKeep', false)) keepSafe() // (signed in before this was asked)
   check()
   window.setInterval(() => document.visibilityState === 'visible' && check(), CHECK_EVERY)
   document.addEventListener('visibilitychange', () => {

@@ -29,6 +29,7 @@ export type AccountError =
   | 'full'
   | 'signed_out'
   | 'offline'
+  | 'storage' // this browser doesn't keep anything, so it would be signed out again at once
   | 'invalid'
 
 export type Result<T = object> =

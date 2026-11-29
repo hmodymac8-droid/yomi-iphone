@@ -148,6 +148,7 @@ export default function Browse({
   const sourceKey = sourceIds.join(',')
   const [hits, setHits] = useState<SearchHit[]>([])
   const [total, setTotal] = useState(0)
+  const [unreachable, setUnreachable] = useState(false)
   const [siteUrl, setSiteUrl] = useState('')
   const [adding, setAdding] = useState(false)
   const [stage, setStage] = useState('')
@@ -232,6 +233,7 @@ export default function Browse({
       return // a failed search leaves the grid as it is; the next one tries again
     }
     if (myGen !== gen.current) return // replaced while we waited
+    setUnreachable(!!res.unreachable)
     setTotal(res.total)
     setHits(res.hits)
     setCounts(res.counts ?? null)
@@ -241,6 +243,14 @@ export default function Browse({
     const last = Math.max(0, Math.ceil(res.total / PAGE) - 1)
     if (page > last) setPage(last)
   }, [q, sourceKey, sort, page, kind, genre])
+
+  // (on the web: tries again when the internet is back)
+  useEffect(() => {
+    if (!unreachable) return
+    const again = (): void => void runSearch()
+    window.addEventListener('online', again)
+    return () => window.removeEventListener('online', again)
+  }, [unreachable, runSearch])
 
   const goPage = (n: number): void => {
     const target = Math.min(Math.max(0, n), pages - 1)
@@ -1194,6 +1204,14 @@ export default function Browse({
                   {t(
                     "These titles' genres aren't known yet. Open one and its genres load straight away; the background scan fills in the rest site by site."
                   )}
+                </div>
+              )}
+              {unreachable && (
+                <div className="hint">
+                  {t("Can't load the titles. Check your internet. Chapters you saved are in Downloads.")}{' '}
+                  <button className="mini" onClick={() => void runSearch()}>
+                    {t('Try again')}
+                  </button>
                 </div>
               )}
               {pager()}

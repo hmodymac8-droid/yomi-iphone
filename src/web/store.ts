@@ -33,16 +33,19 @@ export function read<T>(key: string, fallback: T): T {
   }
 }
 
-export function write(key: string, value: unknown): void {
+/** False: this browser didn't keep it. */
+export function write(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(PREFIX + key, JSON.stringify(value))
+    return true
   } catch {
     // storage full: drop the saved chapter lists (they can be read again) and try once more
     try {
       localStorage.removeItem(PREFIX + 'series')
       localStorage.setItem(PREFIX + key, JSON.stringify(value))
+      return true
     } catch {
-      /* not remembered this time */
+      return false // not remembered this time
     }
   }
 }

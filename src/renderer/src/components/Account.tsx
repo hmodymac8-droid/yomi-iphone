@@ -33,6 +33,10 @@ function errorText(error: AccountError, wait: number | undefined, code: boolean)
       return t('New accounts are paused for now. You can keep reading without one.')
     case 'signed_out':
       return t('You were signed out. Sign in again.')
+    case 'storage':
+      return t(
+        "This browser isn't saving Yomi's data, so it would sign you out at once. Allow this site to save data, or free some space, then try again."
+      )
     case 'invalid':
       return t("That didn't work. Try again.")
     default:
@@ -47,12 +51,17 @@ export function AccountButton({ onClick }: { onClick: () => void }): React.JSX.E
   const label = s.name ?? t('Sign in')
   return (
     <button
-      className={`acctbtn${s.expired || s.problem === 'full' ? ' warn' : ''}`}
+      className={`acctbtn${s.name && !s.expired ? ' in' : ''}${s.expired || s.problem === 'full' ? ' warn' : ''}`}
       onClick={onClick}
       title={s.name ? t('Your account') : t('Sign in or make an account')}
       aria-label={s.name ? t('Your account: {name}', { name: s.name }) : label}
     >
-      <Icon name="user" />
+      {/* on a phone only this shows, so it must tell whether you are signed in */}
+      {s.name ? (
+        <span className="initial">{[...s.name][0].toUpperCase()}</span>
+      ) : (
+        <Icon name="user" />
+      )}
       <bdi>{label}</bdi>
     </button>
   )

@@ -109,10 +109,44 @@ export const AR_ACCOUNT: Record<string, string> = {
   'Too many tries. Wait {n} minutes, then try again.': 'محاولات كثيرة. حاول مجددًا بعد {n} دقيقة.',
   'New accounts are paused for now. You can keep reading without one.':
     'إنشاء الحسابات متوقف مؤقتًا. يمكنك متابعة القراءة بدون حساب.',
+  "This browser isn't saving Yomi's data, so it would sign you out at once. Allow this site to save data, or free some space, then try again.":
+    'هذا المتصفح لا يحفظ بيانات يومي، لذلك سيُسجَّل خروجك فورًا. اسمح للموقع بحفظ البيانات، أو وفّر بعض المساحة، ثم حاول مجددًا.',
   'You were signed out. Sign in again.': 'سُجّل خروجك. سجّل الدخول من جديد.',
   "That didn't work. Try again.": 'لم ينجح ذلك. حاول مجددًا.',
   'No connection. Check your internet and try again.':
     'لا يوجد اتصال. تحقق من الإنترنت وحاول مجددًا.',
+
+  'Chapters saved on this device. They open without the internet.':
+    'الفصول المحفوظة على هذا الجهاز. تُفتح بدون إنترنت.',
+  "You're offline. You can read everything saved here.":
+    'أنت بدون إنترنت. يمكنك قراءة كل ما هو محفوظ هنا.',
+  "Can't load the titles. Check your internet. Chapters you saved are in Downloads.":
+    'تعذّر تحميل العناوين. تحقق من الإنترنت. الفصول التي حفظتها موجودة في «التنزيلات».',
+  'Being saved': 'قيد الحفظ',
+  Pause: 'إيقاف مؤقت',
+  Resume: 'متابعة',
+  'On hold. Press Resume to go on.': 'متوقف مؤقتًا. اضغط «متابعة» للإكمال.',
+  'It goes on when the internet is back.': 'يكمل عند عودة الإنترنت.',
+  'Keep Yomi open until it is done.': 'أبقِ يومي مفتوحًا حتى ينتهي.',
+  'Nothing saved yet. Open a series and press ⬇ beside a chapter.':
+    'لا يوجد شيء محفوظ بعد. افتح سلسلة واضغط ⬇ بجانب الفصل.',
+  '1 chapter will be removed from this device. This cannot be undone.':
+    'سيُحذف فصل واحد من هذا الجهاز. لا يمكن التراجع عن ذلك.',
+  '{n} chapters will be removed from this device. This cannot be undone.':
+    'سيُحذف {n} فصل من هذا الجهاز. لا يمكن التراجع عن ذلك.',
+  'Saved on this device. Press to delete it': 'محفوظ على هذا الجهاز. اضغط لحذفه',
+  'Delete the saved copy of "{title}" from this device?':
+    'حذف النسخة المحفوظة من «{title}» من هذا الجهاز؟',
+  "Can't reach the site, so this shows only the chapters saved on this device.":
+    'تعذّر الوصول إلى الموقع، لذلك تظهر هنا الفصول المحفوظة على هذا الجهاز فقط.',
+  '⬇ Save the next chapter': '⬇ احفظ الفصل التالي',
+  '⬇ Save the next {n} chapters': '⬇ احفظ {n} فصول تالية',
+  "The browser's space for Yomi is full. Delete some saved chapters, then try again.":
+    'امتلأت المساحة التي يعطيها المتصفح ليومي. احذف بعض الفصول المحفوظة ثم حاول مجددًا.',
+  "Some pages couldn't be saved. Try again, or try this series on another site.":
+    'تعذّر حفظ بعض الصفحات. حاول مجددًا، أو جرّب السلسلة من موقع آخر.',
+  "This browser can't save chapters. Try another one, and not a private window.":
+    'هذا المتصفح لا يمكنه حفظ الفصول. جرّب متصفحًا آخر، وليس في التصفح الخاص.',
 
   'Yomi on your home screen': 'يومي على شاشتك الرئيسية',
   'Put Yomi on your phone or computer. It opens like an app, with nothing to download.':
@@ -121,8 +155,8 @@ export const AR_ACCOUNT: Record<string, string> = {
     'في Safari، اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».',
   'Open your browser\'s menu and look for "Install" or "Add to Home screen". Some browsers don\'t have it: Chrome and Edge do.':
     'افتح قائمة المتصفح وابحث عن «تثبيت» أو «إضافة إلى الشاشة الرئيسية». لا تتوفر في بعض المتصفحات، وهي موجودة في Chrome وEdge.',
-  'The installed Yomi can start empty, as some phones keep it apart from the browser. Sign in to your account in both and everything is there.':
-    'قد يبدأ يومي المثبّت فارغًا، لأن بعض الجوالات تفصله عن المتصفح. سجّل الدخول إلى حسابك في الاثنين وستجد كل شيء.',
+  'The installed Yomi can start empty, as some phones keep it apart from the browser. Sign in to your account in both, and your follows and your place are there. Chapters saved for reading offline stay where you saved them, so save them in the installed one.':
+    'قد يبدأ يومي المثبّت فارغًا، لأن بعض الجوالات تفصله عن المتصفح. سجّل الدخول إلى حسابك في الاثنين وستجد متابعاتك ومكان قراءتك. أما الفصول المحفوظة للقراءة بدون إنترنت فتبقى حيث حفظتها، لذلك احفظها في يومي المثبّت.',
   'Install Yomi': 'ثبّت يومي',
   "You aren't following anything yet. Follow a series and its new chapters show up here.":
     'لا تتابع أي شيء بعد. تابِع سلسلة وستظهر فصولها الجديدة هنا.',

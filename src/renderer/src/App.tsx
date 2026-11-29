@@ -3,6 +3,7 @@ import Browse from './components/Browse'
 import Series from './components/Series'
 import Reader from './components/Reader'
 import Downloads from './components/Downloads'
+import Saved from './components/Saved'
 import Following from './components/Following'
 import Sites, { levelOf } from './components/Sites'
 import Settings from './components/Settings'
@@ -10,7 +11,7 @@ import NewChapters from './components/NewChapters'
 import QuickOpen from './components/QuickOpen'
 import Stats from './components/Stats'
 import type { OpenChapter, OpenSeries } from './lib'
-import { IS_WEB } from './lib'
+import { IS_WEB, STARTS_OFFLINE } from './lib'
 import type { MiniSession, SiteHealth, SourceInfo, UpdateStatus } from '../../preload/index.d'
 import logo from './assets/yomi-logo.png'
 import { Icon } from './components/Icon'
@@ -124,8 +125,8 @@ function MiniTitleBar({ onReturn }: { onReturn: () => void }): React.JSX.Element
   )
 }
 
-/** The screens the web version has (the others need the Windows app: downloads, adding sites, site checks…). */
-const WEB_SCREENS: string[] = ['browse', 'new', 'following', 'settings']
+/** The screens the web version has (the others need the Windows app: adding sites, site checks…). */
+const WEB_SCREENS: string[] = ['browse', 'new', 'following', 'downloads', 'settings']
 
 function AppInner({ mini }: { mini: boolean }): React.JSX.Element {
   // The open screen is kept in this window's session storage, so if the screen ever restarts (a crash, low memory)
@@ -138,7 +139,7 @@ function AppInner({ mini }: { mini: boolean }): React.JSX.Element {
     } catch {
       /* nothing saved, or storage unavailable */
     }
-    return { name: 'browse' }
+    return { name: STARTS_OFFLINE ? 'downloads' : 'browse' }
   })
   useEffect(() => {
     if (mini) return
@@ -503,7 +504,17 @@ function AppInner({ mini }: { mini: boolean }): React.JSX.Element {
             <Settings />
           </div>
         )}
-        {view.name === 'downloads' && (
+        {view.name === 'downloads' && IS_WEB && (
+          <div className="pane">
+            <Saved
+              onRead={(series, chapter) =>
+                setView({ name: 'reader', series, chapter, from: 'downloads' })
+              }
+              onOpen={(series) => setView({ name: 'series', series, from: 'downloads' })}
+            />
+          </div>
+        )}
+        {view.name === 'downloads' && !IS_WEB && (
           <div className="pane">
             <Downloads
               onBack={() => setView({ name: 'browse' })}

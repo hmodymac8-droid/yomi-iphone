@@ -112,8 +112,27 @@ after 3 failures in a row. If the site grows, raise `EVERY` first.
 ## Installing on a phone
 
 `src/web/public/manifest.webmanifest` and the icons beside it let a phone or computer keep Yomi like an app;
-`src/web/install.ts` offers it in Settings. There is no service worker, so nothing runs in the background and there is
-no old copy to get stuck on. It needs the internet to open.
+`src/web/install.ts` offers it in Settings. It needs the internet to open,
+until a chapter is saved (below).
+
+## Reading without the internet
+
+People can save chapters on their device (`src/web/downloads.ts`, the screen is `Saved.tsx`). Saving the first one
+starts a service worker (`src/web/sw.js`, the build adds the list of files): it keeps the pictures, and a copy of the
+website that is only used when the internet doesn't answer, so nobody is stuck on an old version. Visitors who save
+nothing never get it. If it ever has to go, deploy a `sw.js` that only unregisters itself.
+
+- **Pictures come straight from their sites**, not through the site reader (its 100,000 requests a day are for reading),
+  except Mangapill's, which only load that way. `npm run web:cors` shows which servers let us read their pictures.
+  Most don't: the browser keeps those without letting us look inside, so each is checked by showing it, and it counts
+  about 7 MB for each, whatever its real size. Thirty such pages take about 200 MB of what the browser allows Yomi.
+- **Careful with the sites**: one chapter at a time, three pictures at a time, with pauses, ten chapters per press, only
+  while Yomi is open. WeebCentral's pages are asked for 10 seconds apart (its robots.txt). There is no "save everything".
+- **Safety**: only `sw.js` may connect to other servers (its own rule in `_headers`; check both after changing them
+  with `curl -sI https://read.yomi-reader.workers.dev/sw.js`). Saved files are only ever given out as pictures, so
+  nothing from a site can open as a page of Yomi.
+- Browsers may clear what a site keeps when space runs low. Yomi asks them not to, but they decide. Signing out leaves
+  saved chapters: they belong to the device, not to the account.
 
 ## The database
 

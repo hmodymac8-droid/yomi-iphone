@@ -384,12 +384,12 @@ export default function Series({ series, onBack, onRead, onOpen, backLabel }: Pr
       </button>
     )
     if (d.status === 'done') return (
-      <button className="dl done" title={t('Saved on this PC. Click to delete the download')} onClick={() => window.confirm(t('Delete the saved copy of "{title}" from this PC?', { title: c.title })) && window.api.downloadRemove(d.id)}>
+      <button className="dl done" title={IS_WEB ? t('Saved on this device. Press to delete it') : t('Saved on this PC. Click to delete the download')} onClick={() => window.confirm(IS_WEB ? t('Delete the saved copy of "{title}" from this device?', { title: c.title }) : t('Delete the saved copy of "{title}" from this PC?', { title: c.title })) && window.api.downloadRemove(d.id)}>
         ✓
       </button>
     )
     if (d.status === 'error') return (
-      <button className="dl bad" title={t('{error}. Click to retry', { error: d.error ?? t('Failed') })} onClick={() => window.api.downloadEnqueue([request(c)])}>
+      <button className="dl bad" title={t('{error}. Click to retry', { error: t(d.error ?? 'Failed') })} onClick={() => window.api.downloadEnqueue([request(c)])}>
         ↻
       </button>
     )
@@ -434,6 +434,16 @@ export default function Series({ series, onBack, onRead, onOpen, backLabel }: Pr
     )
   }, [target?.url, offline, referer])
   const unread = list.filter((c) => !readSet.has(c.url))
+  // On the web: the next ten to read, from where you are, that aren't saved or waiting yet (there is no "all": it would
+  // be a lot for a phone, and for the sites).
+  const from = resume ? list.indexOf(resume) : lastIdx >= 0 ? lastIdx - 1 : list.length - 1
+  const nextUnsaved = IS_WEB
+    ? list
+        .slice(0, from + 1)
+        .reverse()
+        .filter((c) => !readSet.has(c.url) && !['done', 'queued', 'downloading'].includes(dls[c.url]?.status ?? ''))
+        .slice(0, 10)
+    : []
   const scrollBox = useRef<HTMLDivElement>(null)
   const [pinned, setPinned] = useState(false)
   // Esc, Alt + Left, or the mouse's own Back button = Back (unless you are typing in a box)
@@ -534,7 +544,7 @@ export default function Series({ series, onBack, onRead, onOpen, backLabel }: Pr
             </div>
           )}
           {switchNote && <div className="sub">{switchNote}</div>}
-          {offline && <p className="desc">{t("Can't reach the site, so this shows only the chapters saved on this PC.")}</p>}
+          {offline && <p className="desc">{IS_WEB ? t("Can't reach the site, so this shows only the chapters saved on this device.") : t("Can't reach the site, so this shows only the chapters saved on this PC.")}</p>}
           {story && story.key === storyKey && story.text && (
             <p className="desc" dir="auto">
               {story.text}
@@ -593,6 +603,13 @@ export default function Series({ series, onBack, onRead, onOpen, backLabel }: Pr
           )}
           {detail && !IS_WEB && <AniListLinkPanel seriesUrl={entry.url} title={detail.title || series.title} />}
           {onOpen && <SimilarRow title={series.title} seriesUrl={entry.url} onOpen={onOpen} />}
+          {detail && !offline && nextUnsaved.length > 0 && (
+            <div className="resume">
+              <button className="mini big" onClick={() => void window.api.downloadEnqueue(nextUnsaved.map(request))}>
+                {nextUnsaved.length === 1 ? t('⬇ Save the next chapter') : t('⬇ Save the next {n} chapters', { n: num(nextUnsaved.length) })}
+              </button>
+            </div>
+          )}
           {detail && !offline && list.length > 0 && !IS_WEB && (
             <div className="resume">
               <button className="mini big" onClick={() => downloadMany(unread, 'unread')}>

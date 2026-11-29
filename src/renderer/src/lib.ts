@@ -6,6 +6,16 @@ const webImage = (globalThis as { yomiWebImage?: (img: string, referer: string) 
 /** True in the web version (the browser): Windows-only features are hidden (see also [data-desktop] in main.css). */
 export const IS_WEB = (globalThis as { api?: { isWeb?: boolean } }).api?.isWeb === true
 
+/** Chapters saved in the browser (src/web/downloads.ts); the Windows app leaves it unset. */
+const webSaved = (
+  globalThis as { yomiSaved?: { any(): boolean; cover(seriesUrl: string): Promise<string> } }
+).yomiSaved
+/** On the web: opened without the internet, with chapters to read. */
+export const STARTS_OFFLINE = IS_WEB && navigator.onLine === false && webSaved?.any() === true
+/** On the web: where a saved series' own copy of its cover is. */
+export const savedCover = async (seriesUrl: string): Promise<string | null> =>
+  webSaved ? webSaved.cover(seriesUrl) : null
+
 /** Wraps a remote image URL so the main process fetches it with the right Referer. */
 export function proxied(img: string, referer: string): string {
   // on the web there is no mr-img: pictures load straight from the site (see src/web/api.ts webImage)
@@ -30,14 +40,15 @@ export function timeAgo(ms: number): string {
 /** Same identity the main process uses to tell chapters apart (title, since links can change provider). */
 export const chapterKey = (title: string): string => title.toLowerCase().replace(/\s+/g, ' ').trim()
 
-/** URL of a page saved by the download manager (served from disk by the main process). */
+/** URL of a saved page (served from disk by the main process; on the web by the service worker). */
 export function localPage(item: { dir: string }, file: string): string {
+  if (IS_WEB) return `/saved/${item.dir}/${file}`
   return `mr-img://local/?f=${encodeURIComponent(item.dir + '/' + file)}`
 }
 
 /** Local pages are used as-is; remote ones go through the Referer-adding proxy. */
 export function pageSrc(page: string, referer: string): string {
-  return page.startsWith('mr-img://local/') ? page : proxied(page, referer)
+  return page.startsWith('mr-img://local/') || page.startsWith('/saved/') ? page : proxied(page, referer)
 }
 
 /** If the full-size cover fails to load, swap in the small thumbnail we scanned (once). */

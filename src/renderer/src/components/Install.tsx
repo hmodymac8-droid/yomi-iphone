@@ -28,7 +28,7 @@ export function InstallSetting(): React.JSX.Element | null {
         )}
         <p className="sub">
           {t(
-            'The installed Yomi can start empty, as some phones keep it apart from the browser. Sign in to your account in both and everything is there.'
+            'The installed Yomi can start empty, as some phones keep it apart from the browser. Sign in to your account in both, and your follows and your place are there. Chapters saved for reading offline stay where you saved them, so save them in the installed one.'
           )}
         </p>
       </div>

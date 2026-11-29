@@ -983,8 +983,8 @@ select { cursor: pointer; }
 [dir='rtl'] .titlebar { direction: ltr; }
 [dir='rtl'] input[dir='ltr'] { text-align: left; }
 
-/* Web version: what only the Windows app can do is hidden (adding sites, site list and checks, downloads, mini window) */
-.web [data-desktop], .web .addsite, .web .sitedir, .web .sitesbar, .web .updbar, .web .chapter .dl, .web .stage { display: none !important; }
+/* Web version: what only the Windows app can do is hidden (adding sites, site list and checks, mini window) */
+.web [data-desktop], .web .addsite, .web .sitedir, .web .sitesbar, .web .updbar, .web .stage { display: none !important; }
 
 /* Narrow windows and phones: the title and the filters stack instead of running past the edge */
 @media (max-width: 900px) {
@@ -1044,6 +1044,45 @@ select { cursor: pointer; }
   .acctbtn bdi { display: none; }
   .modal.account { padding: 18px; }
   .modal.account .codes li { font-size: 11.5px; padding: 7px 4px; }
+}
+
+/* ---------- chapters saved on this device (web version) ---------- */
+.acctbtn .initial { display: grid; place-items: center; width: 20px; height: 20px; margin: -2px; border-radius: 50%; background: var(--primary); color: var(--primary-foreground); font-size: 11px; font-weight: 700; line-height: 1; }
+.web .dl { opacity: 1; font-size: 14px; }
+.savednote { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
+.savedqueue { margin-bottom: 26px; }
+.savedhead { display: flex; align-items: center; gap: 10px; }
+.savedhead h2 { flex: 1; margin: 0; font-size: 17px; font-weight: 600; }
+.savedqueue > .sub { margin: 6px 0 8px; }
+.savedrow { display: flex; align-items: center; gap: 12px; min-height: 48px; border-top: 1px solid var(--border); }
+.savedrow > .sub { flex: none; }
+.savedname { flex: 1; min-width: 0; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; }
+.savedname b, .savedname small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.savedname b { font-size: 14px; font-weight: 500; }
+.savedname small { margin-top: 2px; color: var(--muted-foreground); font-size: 12px; }
+.savedname small.bad { color: var(--destructive); white-space: normal; }
+[dir='rtl'] .savedname b, [dir='rtl'] .savedname small { text-align: right; }
+.savedtitle { border-top: 1px solid var(--border); }
+.savedtitle:last-child { border-bottom: 1px solid var(--border); }
+.savedtitle summary { display: flex; align-items: center; gap: 14px; padding: 10px 0; list-style: none; cursor: pointer; }
+.savedtitle summary::-webkit-details-marker { display: none; }
+.savedtitle summary > svg { width: 16px; height: 16px; flex: none; margin-inline-end: 12px; fill: none; stroke: currentColor; stroke-width: 1.7; transition: transform 0.2s; }
+[dir='rtl'] .savedtitle summary > svg { transform: scaleX(-1); }
+.savedtitle[open] summary > svg, [dir='rtl'] .savedtitle[open] summary > svg { transform: rotate(90deg); }
+.savedtitle summary b { font-size: 15px; font-weight: 600; }
+.savedcover { flex: none; width: 46px; aspect-ratio: 5 / 7; overflow: hidden; border-radius: 4px; background: var(--muted); }
+.savedcover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.savedtitle .savedrow { padding-inline-start: 60px; }
+.savedact { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px 0 16px; padding-inline-start: 60px; }
+/* Phones: the top bar has two lines, so every screen's button fits */
+@media (max-width: 600px) {
+  .web .topbar { height: auto; flex-wrap: wrap; gap: 0 12px; padding-block: 10px 0; }
+  .web .topbar .searchfield { flex: 1 1 0; max-width: none; }
+  .web .topbar .nav { order: 5; flex: 1 0 100%; justify-content: space-around; gap: 0; height: 46px; margin-top: 4px; }
+  .web .topbar .navitem { flex: 1; justify-content: center; }
+  .web .topbar .navitem svg { width: 19px; height: 19px; }
+  .web .navitem[data-screen='new'] .n { inset-inline-start: calc(50% + 2px); margin-top: -20px; }
+  .savedtitle .savedrow, .savedact { padding-inline-start: 0; }
 }
 
 /* An English title on an Arabic screen: cut at its end, not its start, but still on the screen's side */

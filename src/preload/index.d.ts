@@ -112,6 +112,8 @@ export interface SearchResult {
   genres?: { name: string; count: number }[]
   /** How many of the matching titles have no known genres yet. */
   noGenre?: number
+  /** On the web: the catalog didn't answer (no internet). */
+  unreachable?: boolean
 }
 
 export interface SeriesDetail {

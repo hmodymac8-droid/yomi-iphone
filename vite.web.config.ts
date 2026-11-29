@@ -10,7 +10,8 @@
  * framed, and it only talks to the catalog and the Worker.
  */
 import { resolve } from 'path'
-import { readFileSync, writeFileSync } from 'fs'
+import { createHash } from 'crypto'
+import { readFileSync, readdirSync, writeFileSync } from 'fs'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -73,6 +74,13 @@ function devHelpers(): Plugin {
       server.middlewares.use(async (req, res, next) => {
         const url = req.url ?? ''
         try {
+          if (url === '/sw.js') {
+            // saving and showing chapters works here; opening Yomi without the internet only in the built website
+            res.setHeader('Content-Type', 'text/javascript')
+            res.setHeader('Cache-Control', 'no-cache')
+            res.end(serviceWorker('dev', [], ''))
+            return
+          }
           if (url.startsWith('/api/')) {
             // the browser sends no Origin to its own server; the Worker wants to see Yomi's website, as in production
             const r = await worker.fetch(
@@ -162,6 +170,39 @@ function devHelpers(): Plugin {
   }
 }
 
+/** The service worker (src/web/sw.js), told which files the website is made of. */
+function serviceWorker(version: string, files: string[], entry: string): string {
+  return readFileSync(resolve(__dirname, 'src/web/sw.js'), 'utf8')
+    .replace("'__VERSION__'", () => JSON.stringify(version))
+    .replace("['__FILES__']", () => JSON.stringify(files))
+    .replace("'__ENTRY__'", () => JSON.stringify(entry))
+}
+
+/** Puts the service worker beside the built website. */
+function offline(): Plugin {
+  return {
+    name: 'yomi-offline',
+    apply: 'build',
+    closeBundle() {
+      const out = resolve(__dirname, 'dist-web')
+      const html = readFileSync(resolve(out, 'index.html'), 'utf8')
+      const entry = /src="(\/assets\/[^"]+\.js)"/.exec(html)?.[1]
+      if (!entry) throw new Error('no script in index.html')
+      const files = readdirSync(resolve(out, 'assets'))
+        // (letters Yomi's own texts don't use: the device's font shows them without the internet)
+        .filter((f) => !/-(?:vietnamese|math|symbols|latin-ext)-/.test(f))
+        .sort()
+        .map((f) => '/assets/' + f)
+      const hash = createHash('sha256').update(html).update(files.join())
+      hash.update(readFileSync(resolve(__dirname, 'src/web/sw.js')))
+      writeFileSync(
+        resolve(out, 'sw.js'),
+        serviceWorker(hash.digest('hex').slice(0, 12), ['/', ...files], entry)
+      )
+    }
+  }
+}
+
 /** Security headers for Cloudflare Pages, with the real addresses the site talks to. */
 function securityHeaders(env: Record<string, string>): Plugin {
   return {
@@ -197,6 +238,11 @@ function securityHeaders(env: Record<string, string>): Plugin {
           '  Strict-Transport-Security: max-age=31536000; includeSubDomains',
           '  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()',
           '  Cross-Origin-Opener-Policy: same-origin',
+          '',
+          // the service worker saves pictures from the manga sites: only it may connect to them
+          '/sw.js',
+          '  ! Content-Security-Policy',
+          "  Content-Security-Policy: default-src 'none'; connect-src 'self' https:",
           ''
         ].join('\n')
       )
@@ -217,7 +263,7 @@ export default defineConfig(({ mode }) => {
         crypto: resolve(__dirname, 'src/web/cryptoShim.ts')
       }
     },
-    plugins: [react(), devHelpers(), securityHeaders(env)],
+    plugins: [react(), devHelpers(), offline(), securityHeaders(env)],
     server: { port: DEV_PORT, strictPort: true, fs: { allow: [__dirname] } },
     build: {
       outDir: resolve(__dirname, 'dist-web'),
