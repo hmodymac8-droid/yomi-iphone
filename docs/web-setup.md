@@ -98,6 +98,23 @@ replaced. New codes need the password. Without the password and every code, nobo
 - **Tests:** `tests/accountsDb.test.ts` runs the real SQL and attacks it: other accounts' data, made-up tokens, used
   codes, the closed tables and helpers, guessing, sizes.
 
+## New chapters
+
+Checked in the visitor's browser while Yomi is open and on screen (`src/web/updates.ts`, rules in
+`src/core/newChapters.ts`, the same as the Windows app's). There are no notifications while it is closed: that would
+need a server checking for everyone. What has been seen is kept per device, so a new device starts by taking the current
+list as seen.
+
+The site reader's 100,000 requests a day are shared by everyone, so it is careful: usually one request a series
+(`newestChapters`), a series at most every 3 hours (5 minutes with "Check now"), 20 at a time, in one tab, stopping
+after 3 failures in a row. If the site grows, raise `EVERY` first.
+
+## Installing on a phone
+
+`src/web/public/manifest.webmanifest` and the icons beside it let a phone or computer keep Yomi like an app;
+`src/web/install.ts` offers it in Settings. There is no service worker, so nothing runs in the background and there is
+no old copy to get stuck on. It needs the internet to open.
+
 ## The database
 
 The Supabase project also holds the tables of the older web work (`web-supabase`), with real reading data. The website

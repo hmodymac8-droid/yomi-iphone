@@ -12,11 +12,10 @@ import type {
   MangaApi,
   SearchResult,
   SeriesDetail,
-  SourceInfo,
-  UpdateStatus
+  SourceInfo
 } from '../preload/index.d'
 import type { GetPage } from '../core/series'
-import { wholeSeries } from '../core/wholeSeries'
+import { newestChapters, wholeSeries } from '../core/wholeSeries'
 import { plainChapter } from '../core/chapter'
 import { feedChapter, feedSeries, webFeed } from '../core/feed'
 import { titleFromUrl } from '../core/chapters'
@@ -25,6 +24,7 @@ import { upgradeCover } from '../core/staticParse'
 import { SUPABASE_ANON_KEY, SUPABASE_URL, WORKER_URL } from './config'
 import { pictureSite } from '../core/pictureHosts'
 import { whenSynced } from './account'
+import * as news from './updates'
 import * as store from './store'
 
 const noop = (): void => undefined
@@ -95,16 +95,12 @@ const get: GetPage = async (url, method = 'GET') => {
 async function readSeries(sourceId: string, url: string): Promise<SeriesDetail> {
   const site = (await sites()).find((s) => s.id === sourceId)
   if (!site) throw new Error('This site is not on the web version yet')
-  const slug = titleFromUrl(url)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '')
   const feed = webFeed(url)
   const d = feed
     ? await feedSeries(get, feed.def, feed.origin, url)
-    : await wholeSeries(get, { chapterRe: site.chapter_re }, url, slug)
+    : await wholeSeries(get, { chapterRe: site.chapter_re }, url, slugOf(url))
   if (!d || d.chapters.length === 0)
     throw new Error("This series can't be read on the web yet. It opens in the Windows app.")
-  store.seriesSave(d)
   return d
 }
 
@@ -132,12 +128,24 @@ const emptySearch: SearchResult = {
 }
 const idleUpdate: AppUpdateState = { state: 'none', current: 'web' }
 
-const updates = (): UpdateStatus => ({
-  checking: false,
-  lastChecked: 0,
-  autoDownload: false,
-  following: store.followList().length
-})
+const slugOf = (url: string): string =>
+  titleFromUrl(url)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '')
+
+/** How new chapters are looked for (updates.ts). */
+export const newsReader: news.Reader = {
+  newest: async (sourceId, url) => {
+    const site = (await sites()).find((s) => s.id === sourceId)
+    if (!site) return []
+    const feed = webFeed(url)
+    return feed
+      ? (await feedSeries(get, feed.def, feed.origin, url, true)).chapters
+      : newestChapters(get, { chapterRe: site.chapter_re }, url, slugOf(url))
+  },
+  whole: async (sourceId, url) =>
+    (await sites()).some((s) => s.id === sourceId) ? (await readSeries(sourceId, url)).chapters : []
+}
 
 export const webApi = {
   isWeb: true,
@@ -185,7 +193,9 @@ export const webApi = {
   // ---- series and chapters ----
   getSeries: async (sourceId, url) => {
     try {
-      return { ok: true, data: await readSeries(sourceId, url) }
+      const data = await readSeries(sourceId, url)
+      store.seriesSave(data)
+      return { ok: true, data }
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) }
     }
@@ -230,20 +240,39 @@ export const webApi = {
 
   // ---- your reading, kept in this browser ----
   progressGet: async (url) => store.progressGet(url),
-  progressSave: async (p) => store.progressSave(p),
+  progressSave: async (p) => {
+    store.progressSave(p)
+    if (p.markRead) news.tell() // (one new chapter less)
+  },
   progressRecent: async (limit) => store.progressRecent(limit),
   progressHide: async (url) => store.progressHide(url),
   followList: async () => store.followList(),
   followGet: async (url) => store.followGet(url),
-  followSet: async (meta, following) => store.followSet(meta, following),
-  followDismiss: async () => undefined,
-  followCategory: async (url, c) => store.followCategory(url, c),
+  followSet: async (meta, following) => {
+    store.followSet(meta, following)
+    news.tell()
+  },
+  followDismiss: async (url) => {
+    store.newsClear(url)
+    news.tell()
+  },
+  followCategory: async (url, c) => {
+    store.followCategory(url, c)
+    news.tell()
+  },
   followAutoDownload: async () => undefined,
-  updatesCheck: async () => undefined,
-  updatesStatus: async () => updates(),
+  updatesCheck: async () => news.check(true),
+  updatesStatus: async () => news.status(),
   updatesSetAutoDownload: async () => undefined,
   // (the screens show again what they show from here when another device's changes arrive)
-  onUpdates: (cb) => whenSynced(() => cb(updates())),
+  onUpdates: (cb) => {
+    const offSync = whenSynced(() => cb(news.status()))
+    const offNews = news.onStatus(cb)
+    return () => {
+      offSync()
+      offNews()
+    }
+  },
   getSettings: async () => store.getSettings(),
   setSettings: async (patch) => store.setSettings(patch),
   statsTime: async () => undefined,

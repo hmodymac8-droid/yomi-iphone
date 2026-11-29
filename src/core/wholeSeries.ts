@@ -62,6 +62,32 @@ export function weebCentralChapters(
   return [...found.values()]
 }
 
+/**
+ * The newest part of a series' chapter list, for noticing new chapters: what its own page shows (usually one request),
+ * or the whole list where that says nothing. It may be cut short, so it is never shown as the list.
+ */
+export async function newestChapters(
+  fetchPage: GetPage,
+  src: { chapterRe: string },
+  url: string,
+  slug: string
+): Promise<{ title: string; url: string; alts?: string[] }[]> {
+  let first: ReturnType<GetPage> | null = null
+  const get: GetPage = (u, method = 'GET') =>
+    u === url && method === 'GET' ? (first ??= fetchPage(u)) : fetchPage(u, method)
+  const host = new URL(url).hostname.replace(/^www\./, '')
+  const r = await get(url)
+  if (r.status !== 200) throw new Error('HTTP ' + r.status)
+  if (host === 'weebcentral.com') return weebCentralChapters(r.html, url)
+  const quick = await staticSeries(get, src, url, slug)
+  if (quick) return quick.chapters
+  const flat = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '')
+  const shown = parseSeries(r.html, url, src.chapterRe).chapters
+  const own = KNOWN_SITES[host]?.opaque ? shown : shown.filter((c) => flat(c.url).includes(slug))
+  if (slug && own.length > 0) return finalizeChapters(own, slug, url)
+  return (await wholeSeries(get, src, url, slug))?.chapters ?? []
+}
+
 export async function wholeSeries(
   fetchPage: GetPage,
   src: { chapterRe: string },

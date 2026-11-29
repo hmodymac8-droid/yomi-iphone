@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { currentLang, num, setLang, t } from '../i18n'
 import { IS_WEB } from '../lib'
 import { AccountDialog, AccountSetting } from './Account'
+import { InstallSetting } from './Install'
 import type {
   AniListImportResult,
   AniListStatus,
@@ -71,6 +72,7 @@ export default function Settings(): React.JSX.Element {
 
       <AccountSetting onOpen={() => setAccountOpen(true)} />
       {accountOpen && <AccountDialog onClose={() => setAccountOpen(false)} />}
+      <InstallSetting />
 
       {/* the rest are Windows app settings */}
       {!IS_WEB && (

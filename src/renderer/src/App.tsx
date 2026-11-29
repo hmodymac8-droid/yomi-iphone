@@ -125,7 +125,7 @@ function MiniTitleBar({ onReturn }: { onReturn: () => void }): React.JSX.Element
 }
 
 /** The screens the web version has (the others need the Windows app: downloads, adding sites, site checks…). */
-const WEB_SCREENS: string[] = ['browse', 'following', 'settings']
+const WEB_SCREENS: string[] = ['browse', 'new', 'following', 'settings']
 
 function AppInner({ mini }: { mini: boolean }): React.JSX.Element {
   // The open screen is kept in this window's session storage, so if the screen ever restarts (a crash, low memory)
@@ -426,6 +426,7 @@ function AppInner({ mini }: { mini: boolean }): React.JSX.Element {
               {nav.map((item) => (
                 <button
                   key={item.id}
+                  data-screen={item.id}
                   className={`navitem${view.name === item.id ? ' on' : ''}`}
                   title={item.label}
                   onClick={() => setView({ name: item.id } as View)}

@@ -1045,3 +1045,11 @@ select { cursor: pointer; }
   .modal.account { padding: 18px; }
   .modal.account .codes li { font-size: 11.5px; padding: 7px 4px; }
 }
+
+/* An English title on an Arabic screen: cut at its end, not its start, but still on the screen's side */
+[dir='rtl'] .newtext b { text-align: right; }
+/* Narrow windows show no numbers beside the icons, except how many new chapters there are */
+@media (max-width: 760px) {
+  .navitem[data-screen='new'] { position: relative; }
+  .navitem[data-screen='new'] .n { display: block; position: absolute; top: 50%; inset-inline-start: 9px; min-width: 15px; margin-top: -17px; padding: 0 4px; border-radius: 8px; background: var(--primary); color: var(--primary-foreground); font-size: 9px; font-weight: 700; line-height: 15px; text-align: center; pointer-events: none; }
+}

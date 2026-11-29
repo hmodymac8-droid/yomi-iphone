@@ -1,4 +1,4 @@
-/* The account screens (components/Account.tsx). */
+/* What only the website has: accounts (components/Account.tsx), installing, and its own words elsewhere. */
 export const AR_ACCOUNT: Record<string, string> = {
   'Sign in': 'تسجيل الدخول',
   'Your account': 'حسابك',
@@ -112,5 +112,20 @@ export const AR_ACCOUNT: Record<string, string> = {
   'You were signed out. Sign in again.': 'سُجّل خروجك. سجّل الدخول من جديد.',
   "That didn't work. Try again.": 'لم ينجح ذلك. حاول مجددًا.',
   'No connection. Check your internet and try again.':
-    'لا يوجد اتصال. تحقق من الإنترنت وحاول مجددًا.'
+    'لا يوجد اتصال. تحقق من الإنترنت وحاول مجددًا.',
+
+  'Yomi on your home screen': 'يومي على شاشتك الرئيسية',
+  'Put Yomi on your phone or computer. It opens like an app, with nothing to download.':
+    'ضع يومي على جوالك أو كمبيوترك. يفتح مثل التطبيق، بدون تنزيل أي ملف.',
+  'In Safari, press the Share button, then "Add to Home Screen".':
+    'في Safari، اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».',
+  'Open your browser\'s menu and look for "Install" or "Add to Home screen". Some browsers don\'t have it: Chrome and Edge do.':
+    'افتح قائمة المتصفح وابحث عن «تثبيت» أو «إضافة إلى الشاشة الرئيسية». لا تتوفر في بعض المتصفحات، وهي موجودة في Chrome وEdge.',
+  'The installed Yomi can start empty, as some phones keep it apart from the browser. Sign in to your account in both and everything is there.':
+    'قد يبدأ يومي المثبّت فارغًا، لأن بعض الجوالات تفصله عن المتصفح. سجّل الدخول إلى حسابك في الاثنين وستجد كل شيء.',
+  'Install Yomi': 'ثبّت يومي',
+  "You aren't following anything yet. Follow a series and its new chapters show up here.":
+    'لا تتابع أي شيء بعد. تابِع سلسلة وستظهر فصولها الجديدة هنا.',
+  'No new chapters yet. While Yomi is open, it checks the series you follow every few hours, or press Check now.':
+    'لا فصول جديدة بعد. يفحص يومي السلاسل التي تتابعها كل بضع ساعات ما دام مفتوحًا، أو اضغط «افحص الآن».'
 }

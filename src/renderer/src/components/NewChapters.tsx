@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FollowInfo, NewChapter, SourceInfo, UpdateStatus } from '../../../preload/index.d'
-import { OpenChapter, OpenSeries, coverSrc, readerFor } from '../lib'
+import { IS_WEB, OpenChapter, OpenSeries, coverSrc, readerFor } from '../lib'
 import { ago, num, t } from '../i18n'
 
 interface Props {
@@ -113,10 +113,14 @@ export default function NewChapters({ onOpen, onRead }: Props): React.JSX.Elemen
       {loaded && rows.length === 0 && (
         <div className="hint">
           {list.length === 0
-            ? t("You aren't following anything yet. Follow a series (or just read it) and its new chapters show up here.")
+            ? IS_WEB
+              ? t("You aren't following anything yet. Follow a series and its new chapters show up here.")
+              : t("You aren't following anything yet. Follow a series (or just read it) and its new chapters show up here.")
             : unreadOnly
               ? t("You've read every new chapter.")
-              : t('No new chapters yet. Yomi checks the series you follow every so often, or press Check now.')}
+              : IS_WEB
+                ? t('No new chapters yet. While Yomi is open, it checks the series you follow every few hours, or press Check now.')
+                : t('No new chapters yet. Yomi checks the series you follow every so often, or press Check now.')}
         </div>
       )}
 
@@ -134,7 +138,7 @@ export default function NewChapters({ onOpen, onRead }: Props): React.JSX.Elemen
                   {r.f.cover ? <img loading="lazy" src={coverSrc(r.f.cover, r.f.coverReferer)} alt="" /> : <span>{r.f.title.slice(0, 1)}</span>}
                 </button>
                 <div className="newtext">
-                  <b>{r.f.title}</b>
+                  <b dir="auto">{r.f.title}</b>
                   <span>
                     {r.c.title} · {siteName(r.f.sourceId)} · {ago(r.c.at)}
                     {r.unread ? '' : ` · ${t('read')}`}

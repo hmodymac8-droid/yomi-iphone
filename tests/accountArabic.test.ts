@@ -3,8 +3,10 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { AR } from '../src/renderer/src/locales/ar.ts'
 
-test('every text on the account screens has its Arabic, with the same blanks in it', () => {
-  const code = readFileSync('src/renderer/src/components/Account.tsx', 'utf8')
+test('every text on the account and install screens has its Arabic, with the same blanks in it', () => {
+  const code = ['Account', 'Install']
+    .map((f) => readFileSync(`src/renderer/src/components/${f}.tsx`, 'utf8'))
+    .join('\n')
   // (a text is always the first thing given to t(), or one of the two sides of a "? :" in it)
   const texts = new Set<string>()
   for (const m of code.matchAll(/(['"])((?:(?!\1)[^\\\n]|\\.)+)\1/g)) {
