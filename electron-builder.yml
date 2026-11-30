@@ -23,8 +23,27 @@ files:
   - '!tests/**'
   - '!vite.web.config.ts'
   - '!*.zip'
+  - '!*.tsbuildinfo'
+  - '!dist/**'
+  # the page translation downloads these when it is first turned on
+  - '!resources/translation-models/**'
+  # native code of the page translation, only for the kind of computer each version is for. Keep every rule in this
+  # list: a list of its own under "win" would put everything above back in (see tests/installerFiles.test.ts)
+  - '!node_modules/onnxruntime-node/bin/napi-v6/!(${platform})/**'
+  - '!node_modules/onnxruntime-node/bin/napi-v6/*/!(${arch})/**'
+  - '!node_modules/@img/sharp-win32-!(${arch})/**'
+  # only needed to run models on the graphics card. Reading pages without them was tested on x64, not on ARM64
+  - '!node_modules/onnxruntime-node/bin/napi-v6/win32/*/{DirectML,dxcompiler}.dll'
+# the licences of the page translation and of what it uses (docs is left out above)
+extraResources:
+  - from: docs/translation
+    to: translation-notices
 asarUnpack:
   - resources/**
+  # native code of the page translation: Windows can only load it from real files
+  - node_modules/onnxruntime-node/bin/**
+  - node_modules/sharp/**
+  - node_modules/@img/**
 win:
   executableName: Yomi
   icon: build/icon.ico
@@ -59,6 +78,8 @@ linux:
 appImage:
   artifactName: Yomi-${version}.${ext}
 npmRebuild: false
+# stops a build that lacks something, or has something inside that is not part of the app
+afterPack: ./tools/after-pack.cjs
 publish:
   provider: github
   owner: hmodymac8-droid

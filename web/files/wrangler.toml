@@ -1,0 +1,12 @@
+# What the Windows app downloads when the page translation is first turned on: the models that read pages, and their
+# licences (web-data/files, made by "npm run translation:files"). It only serves files: no code runs.
+#   deploy:  npx wrangler deploy     (from this folder)   ->   https://yomi-files.yomi-reader.workers.dev
+name = "yomi-files"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "../../web-data/files"
+not_found_handling = "none"
+html_handling = "none"

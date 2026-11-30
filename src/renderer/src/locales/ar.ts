@@ -13,6 +13,7 @@ import { AR_READER } from './ar/reader'
 import { AR_SETTINGS } from './ar/settings'
 import { AR_SCREENS } from './ar/screens'
 import { AR_ACCOUNT } from './ar/account'
+import { AR_TRANSLATION } from './ar/translation'
 
 export const AR: Record<string, string> = {
   ...AR_COMMON,
@@ -22,5 +23,6 @@ export const AR: Record<string, string> = {
   ...AR_READER,
   ...AR_SETTINGS,
   ...AR_SCREENS,
-  ...AR_ACCOUNT
+  ...AR_ACCOUNT,
+  ...AR_TRANSLATION
 }

@@ -13,3 +13,5 @@ dist-web
 .env.production
 .wrangler
 web-data
+# downloaded by the app: see web/files
+/resources/translation-models/

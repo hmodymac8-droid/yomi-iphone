@@ -3,8 +3,13 @@ import ZoomLens from './ZoomLens'
 import { OpenChapter, OpenSeries, chapterNumber, localPage, pageSrc } from '../lib'
 import { Icon } from './Icon'
 import { ThemeToggle } from './ThemeToggle'
+import { TranslationButton, TranslationMenu, TranslationNote } from './TranslationControls'
+import TranslationLayer from './TranslationLayer'
+import { TranslationDialog } from './TranslationSettings'
 import { findBorders, type Insets } from '../pagetools'
+import type { DownloadItem } from '../../../preload/index.d'
 import { isRtl, t } from '../i18n'
+import { useChapterTranslation, type PagesFrom } from '../useChapterTranslation'
 import {
   ORIGINAL_DEFAULTS,
   loadSeriesOverride,
@@ -89,12 +94,19 @@ function topIn(scroller: HTMLElement, el: HTMLElement): number {
   return scroller.scrollTop + el.getBoundingClientRect().top - scroller.getBoundingClientRect().top
 }
 
+/** The site a saved chapter comes from; null when it can be another one (it was saved from there, or may have been). */
+function savedFrom(dl: DownloadItem): string | null {
+  return dl.notice || dl.urls.length !== 1 ? null : dl.sourceId
+}
+
 /** The next chapter's first pages, shown under the end of the one you read. */
 interface Preview {
   url: string
   title: string
   pages: string[]
   referer: string
+  /** The site they come from; null when that is not known for sure. */
+  site: string | null
 }
 
 export default function Reader({
@@ -176,6 +188,7 @@ export default function Reader({
   const root = useRef<HTMLDivElement>(null)
   // Pages can come from another site when this one fails (see fromOtherSites): they need that site as Referer.
   const [pageRef, setPageRef] = useState(chapter.referer)
+  const [pagesFrom, setPagesFrom] = useState<PagesFrom>({ chapter: '', site: null })
   const [stage, setStage] = useState('')
   const [note, setNote] = useState('')
   // Keep scrolling at the end of a chapter to open the next one (on/off in the reading settings).
@@ -290,6 +303,11 @@ export default function Reader({
   )
   const [crops, setCrops] = useState<Record<number, Insets | null>>({})
   const cropAsked = useRef(new Set<string>())
+  // In vertical scroll only the side borders are cut, so the gaps between panels stay as the artist made them.
+  const cropOf = (i: number): Insets | null => {
+    const raw = autocrop ? (crops[i] ?? null) : null
+    return raw && mode === 'webtoon' ? (raw.l + raw.r > 0 ? { ...raw, t: 0, b: 0 } : null) : raw
+  }
   const [aspect, setAspect] = useState<Record<number, number>>({}) // height / width of each page, once it has loaded
   useEffect(() => remember('tone', tone), [tone])
   useEffect(() => remember('sharpen', sharpen ? 'on' : 'off'), [sharpen])
@@ -375,6 +393,30 @@ export default function Reader({
   const restoring = useRef(true) // true while we jump back to the saved position: don't overwrite it
   const lastSave = useRef(0)
   const finished = useRef(false)
+
+  // ---- translation (off until you turn it on) ----
+  const translation = useChapterTranslation({
+    series: skey,
+    chapter: chapter.url,
+    pages,
+    referer: pageRef,
+    from: pagesFrom,
+    preview,
+    webtoon: mode === 'webtoon',
+    shown: spread
+      ? [view.left, view.right, view.single].filter((i) => i !== undefined)
+      : [index],
+    rebuilt: retry,
+    cropOf,
+    scroller,
+    restoring
+  })
+  const pageLoaded = translation.loaded
+  const [translationOpen, setTranslationOpen] = useState(false)
+  const toggleTranslation = (): void => {
+    // (status: there is none on the website)
+    if (translation.status && !translation.toggle()) setTranslationOpen(true)
+  }
 
   useEffect(() => {
     showBar()
@@ -504,6 +546,7 @@ export default function Reader({
       setLoading(false)
       setTitle(from.title)
       setPages(from.pages)
+      setPagesFrom({ chapter: chapter.url, site: from.site })
     } else {
       setLoading(true)
       setPages([])
@@ -552,13 +595,19 @@ export default function Reader({
       const startPos =
         !from && rec && rec.chapterUrl === chapter.url && !rec.read.includes(chapter.url) ? rec.pos : 0
       persist(startPos) // registers "last read" right away, before any scrolling
-      const show = (list: string[], ttl: string, referer = chapter.referer): void => {
+      const show = (
+        list: string[],
+        ttl: string,
+        site: string | null,
+        referer = chapter.referer
+      ): void => {
         const n = list.length
         setPageRef(referer)
         setStage('')
         setLoading(false)
         setTitle(ttl)
         setPages(list)
+        setPagesFrom({ chapter: chapter.url, site })
         // Get the neighbouring chapters ready while you read, so Next / Prev open instantly.
         setTimeout(() => {
           if (cancelled) return
@@ -570,18 +619,26 @@ export default function Reader({
             // size for a moment, and the screen would slide past them into page 4).
             window.api
               .downloadGet(c.url)
-              .then((dl) =>
+              .then(async (dl) =>
                 dl && dl.files.length > 0
-                  ? dl.files.slice(0, 3).map((f) => localPage(dl, f))
-                  : window.api.prefetchChapter(c.url)
+                  ? {
+                      first: dl.files.slice(0, 3).map((f) => localPage(dl, f)),
+                      site: savedFrom(dl)
+                    }
+                  : {
+                      first: await window.api.prefetchChapter(c.url),
+                      site: c.fill ?? chapter.sourceId
+                    }
               )
-              .then((first) => {
+              .then(({ first, site }) => {
                 first.forEach((p) => {
                   const img = new Image() // warms the image cache for the first pages
-                  img.src = pageSrc(p, ref)
+                  const src = pageSrc(p, ref)
+                  if (c === nextCh) img.onload = () => pageLoaded(src)
+                  img.src = src
                 })
                 if (!cancelled && c === nextCh && first.length > 0)
-                  setPreview({ url: c.url, title: c.title, pages: first, referer: ref })
+                  setPreview({ url: c.url, title: c.title, pages: first, referer: ref, site })
               })
               .catch(() => undefined) // no preview this time; the pull at the end still opens the chapter
           }
@@ -605,7 +662,8 @@ export default function Reader({
       if (dl && dl.files.length > 0) {
         show(
           dl.files.map((f) => localPage(dl, f)),
-          t('{series} · {chapter} (saved)', { series: dl.seriesTitle, chapter: dl.chapterTitle })
+          t('{series} · {chapter} (saved)', { series: dl.seriesTitle, chapter: dl.chapterTitle }),
+          savedFrom(dl)
         )
         return
       }
@@ -623,7 +681,8 @@ export default function Reader({
         const res = await window.api.grabChapter(u)
         if (cancelled) return
         if (res.ok && res.data.pages.length > 0) {
-          show(res.data.pages, res.data.title)
+          // (one of its other providers can be in another language)
+          show(res.data.pages, res.data.title, u === chapter.url ? chapterSite : null)
           return
         }
         if (!res.ok) {
@@ -641,7 +700,7 @@ export default function Reader({
       const other = await fromOtherSites(() => cancelled)
       if (cancelled) return
       if (other) {
-        show(other.pages, other.title, other.referer)
+        show(other.pages, other.title, other.siteId, other.referer)
         setNote(
           t("Opened from {other} — {site} didn't load this chapter.", {
             other: other.site,
@@ -663,7 +722,13 @@ export default function Reader({
   /** The same chapter (same number) on another of your sites that has this series, read from there. */
   async function fromOtherSites(
     stop: () => boolean
-  ): Promise<{ pages: string[]; title: string; site: string; referer: string } | null> {
+  ): Promise<{
+    pages: string[]
+    title: string
+    site: string
+    siteId: string | null
+    referer: string
+  } | null> {
     const num = chapterNumber(chapter.title)
     if (num === null) return null
     // Pin, then last read, then the fastest healthy site. Comix and sites already down are left out.
@@ -687,6 +752,7 @@ export default function Reader({
             pages: g.data.pages,
             title: g.data.title,
             site: e.sourceName,
+            siteId: u === c.url ? e.sourceId : null,
             referer: new URL(e.url).origin + '/'
           }
       }
@@ -822,9 +888,11 @@ export default function Reader({
     }
     for (const i of want) {
       const img = new Image()
-      img.src = pageSrc(pages[i], pageRef)
+      const src = pageSrc(pages[i], pageRef)
+      img.onload = () => pageLoaded(src)
+      img.src = src
     }
-  }, [index, mode, pages, pageRef, spread, dir, coverSingle])
+  }, [index, mode, pages, pageRef, spread, dir, coverSingle, pageLoaded])
 
   // Cut white borders: each page is looked at once it has loaded.
   useEffect(() => {
@@ -907,7 +975,13 @@ export default function Reader({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (lens) return // the zoom lens has its own keys
+      if (lens || translationOpen) return // the zoom lens and the translation settings have their own keys
+      // (the key's place, as Arabic keyboards type another letter with it)
+      if (e.code === 'KeyT' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+        const typing = (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]')
+        if (!typing) toggleTranslation()
+        return
+      }
       if ((e.key === 'z' || e.key === 'Z') && !e.ctrlKey && !e.metaKey && !e.altKey) return setLens({ ...mouse.current })
       if (e.key === 'Escape') return onBack()
       if (e.key === 'm') cycleMode()
@@ -958,11 +1032,10 @@ export default function Reader({
   }
 
   // One page: its picture (with the optional border cut) and its loading frame.
-  // In vertical scroll only the side borders are cut, so the gaps between panels stay as the artist made them.
   function renderPage(p: string, i: number, paged: boolean, clickable = true): React.JSX.Element {
     const st = pageState[i]
-    const raw = autocrop ? (crops[i] ?? null) : null
-    const crop = raw && !paged ? (raw.l + raw.r > 0 ? { ...raw, t: 0, b: 0 } : null) : raw
+    const crop = cropOf(i)
+    const src = pageSrc(p, pageRef)
     const ar = aspect[i]
     const arShown = ar && crop ? (ar * (1 - crop.t - crop.b)) / (1 - crop.l - crop.r) : ar
     const h = `calc((100vh - ${compact ? 88 : 56}px) * ${zoom / 900})`
@@ -986,7 +1059,7 @@ export default function Reader({
         : {})
     } as React.CSSProperties
     return (
-      <div className="pagebox" key={p + '#' + (retry[i] ?? 0)}>
+      <div className="pagebox" data-page={i} key={p + '#' + (retry[i] ?? 0)}>
         <div
           className={`pageinner${sized ? ' sized' : ''}`}
           style={innerStyle}
@@ -995,13 +1068,14 @@ export default function Reader({
           <img
             className={`page fit-${fit}${st === 'ok' ? '' : ' waiting'}`}
             style={imgStyle}
-            src={pageSrc(p, pageRef)}
+            src={src}
             // every page starts loading at once (in order), so they are ready by the time you scroll to them
             loading="eager"
             ref={(el) => {
               if (el && !st && el.complete && el.naturalWidth > 0) {
                 setAspect((m) => ({ ...m, [i]: el.naturalHeight / el.naturalWidth }))
                 mark(i, 'ok') // came from the cache
+                pageLoaded(src)
               }
             }}
             onLoad={(e) => {
@@ -1009,9 +1083,11 @@ export default function Reader({
               if (im.naturalWidth > 0)
                 setAspect((m) => ({ ...m, [i]: im.naturalHeight / im.naturalWidth }))
               mark(i, 'ok')
+              pageLoaded(src)
             }}
             onError={() => mark(i, 'bad')}
           />
+          {st === 'ok' && <TranslationLayer src={src} crop={crop} contain={fit === 'height'} />}
           {st !== 'ok' && (
             <PageWait n={i + 1} of={pages.length} bad={st === 'bad'} onRetry={() => retryPage(i)} />
           )}
@@ -1119,6 +1195,7 @@ export default function Reader({
         >
           <Icon name="search" />
         </button>
+        <TranslationButton translation={translation} onClick={toggleTranslation} />
         {!compact && (
           <button
             className="iconbtn"
@@ -1382,6 +1459,10 @@ export default function Reader({
               >
                 {t('Cut white borders')} <b>{autocrop ? t('On') : t('Off')}</b>
               </button>
+              <TranslationMenu
+                translation={translation}
+                onSettings={() => setTranslationOpen(true)}
+              />
               {pages.length > 0 && (
                 <div className="sub">
                   {mode === 'paged'
@@ -1560,6 +1641,10 @@ export default function Reader({
                           src={pageSrc(p, preview.referer)}
                           alt=""
                         />
+                        <TranslationLayer
+                          src={pageSrc(p, preview.referer)}
+                          contain={fit === 'height'}
+                        />
                       </div>
                     </div>
                   ))}
@@ -1583,6 +1668,15 @@ export default function Reader({
             renderPage(pages[index], index, true)
           )}
         </div>
+      )}
+      <TranslationNote translation={translation} onSettings={() => setTranslationOpen(true)} />
+      {translationOpen && (
+        <TranslationDialog
+          choice={translation.choice}
+          onChoice={translation.setChoice}
+          onChange={translation.refresh}
+          onClose={() => setTranslationOpen(false)}
+        />
       )}
       {lens && root.current && (
         <ZoomLens root={root.current} start={lens} filter={pageFilter} onClose={() => setLens(null)} />

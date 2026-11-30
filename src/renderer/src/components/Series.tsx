@@ -1,5 +1,6 @@
 import { Tags } from './Tags'
 import { Icon } from './Icon'
+import { seriesKey } from '../readerSettings'
 import { useEffect, useRef, useState } from 'react'
 import type { DownloadItem, DownloadRequest, FollowInfo, ProgressRecord, SeriesDetail, SiteSpeed } from '../../../preload/index.d'
 import { createShareLink, type ShareInfo } from '../shareCard'
@@ -128,6 +129,23 @@ export default function Series({ series, onBack, onRead, onOpen, backLabel }: Pr
     chapters: detail?.chapters.length ?? 0,
     reading: progress?.chapterTitle
   })
+
+  // Translation, when it is turned on, gets ready for a chapter to be opened.
+  const translationKey = seriesKey(series.title, entry.url)
+  useEffect(() => {
+    if (IS_WEB) return
+    let cancelled = false
+    void window.api.translationStatus().then(
+      (s) => {
+        if (!cancelled && s.available && s.settings.enabled)
+          window.api.translationWarm(translationKey)
+      },
+      () => undefined
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [translationKey])
 
   // Following state + which chapters are new, kept live while the background checker runs.
   useEffect(() => {

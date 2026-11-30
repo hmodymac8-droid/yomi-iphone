@@ -131,6 +131,33 @@ const api = {
   setPresence: (p: { screen: string; title?: string; chapter?: string; cover?: string }) =>
     ipcRenderer.send('presence', p),
   pageBytes: (src: string) => ipcRenderer.invoke('page-bytes', src),
+  translationStatus: () => ipcRenderer.invoke('translation-status'),
+  translationSettingsSet: (patch: unknown) => ipcRenderer.invoke('translation-settings-set', patch),
+  translationKeySet: (translator: string, key: string) =>
+    ipcRenderer.invoke('translation-key-set', translator, key),
+  translationSeriesGet: (series: string) => ipcRenderer.invoke('translation-series-get', series),
+  translationSeriesSet: (series: string, choice: unknown) =>
+    ipcRenderer.invoke('translation-series-set', series, choice),
+  translationClear: () => ipcRenderer.invoke('translation-clear'),
+  translationInstall: () => ipcRenderer.invoke('translation-install'),
+  translationInstallCancel: () => ipcRenderer.send('translation-install-cancel'),
+  translationLicences: () => ipcRenderer.invoke('translation-licences'),
+  translationRecheck: () => ipcRenderer.invoke('translation-recheck'),
+  onTranslationInstall: (cb: (progress: unknown) => void) => {
+    const h = (_e: unknown, progress: unknown): void => cb(progress)
+    ipcRenderer.on('translation-install-progress', h)
+    return () => ipcRenderer.removeListener('translation-install-progress', h)
+  },
+  translationWarm: (series: string) => ipcRenderer.send('translation-warm', series),
+  translationOpen: (session: unknown) => ipcRenderer.send('translation-open', session),
+  translationView: (view: unknown) => ipcRenderer.send('translation-view', view),
+  translationClose: (session: string) => ipcRenderer.send('translation-close', session),
+  translationRetry: (session: string) => ipcRenderer.send('translation-retry', session),
+  onTranslation: (cb: (update: unknown) => void) => {
+    const h = (_e: unknown, update: unknown): void => cb(update)
+    ipcRenderer.on('translation-update', h)
+    return () => ipcRenderer.removeListener('translation-update', h)
+  },
   crawl: (id: string) => ipcRenderer.invoke('crawl', id),
   cancelCrawl: (id: string) => ipcRenderer.invoke('cancel-crawl', id),
   search: (

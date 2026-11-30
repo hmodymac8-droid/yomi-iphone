@@ -11,6 +11,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { fetchHtml } from './http'
 import { coverBytes } from './imageProxy'
 import { startAutoUpdates } from './updater'
+import {
+  registerTranslation,
+  stopTranslation,
+  translationSettingsChanged
+} from './translation/index'
+import { withoutTranslation } from './translation/validate'
 import { fillGaps } from './gapfill'
 import { importMihonBackup } from './mihon'
 import { numberOf as numberOfTitle } from './gapfillLogic'
@@ -220,6 +226,7 @@ function leave(why: string): void {
   if (leaving) return
   leaving = true
   log('leaving: ' + why)
+  stopTranslation() // (app.exit below skips 'before-quit')
   try {
     saveEverything()
   } catch (e) {
@@ -745,8 +752,9 @@ app.whenReady().then(async () => {
   })
   ipcMain.handle('settings-get', () => getSettings())
   ipcMain.handle('settings-set', (_e, patch: Partial<AppSettings>) => {
-    const out = setSettings(patch)
+    const out = setSettings(withoutTranslation(patch))
     if ('discord' in patch || 'discordDetails' in patch) presenceSettingsChanged()
+    if ('language' in patch) translationSettingsChanged()
     return out
   })
   ipcMain.on('presence', (_e, p: PresenceInput) => {
@@ -768,6 +776,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('anilist-link-for', (_e, seriesUrl: string) => getAniListLink(String(seriesUrl ?? '')))
   ipcMain.handle('anilist-import', () => importProgressFromAniList())
   ipcMain.handle('page-bytes', (_e, src: string) => pageBytes(src))
+  registerTranslation()
   setSourceSignal(onSourceSignal)
   ipcMain.handle('source-state', (_e, id: string) => sourceState(id))
   ipcMain.handle('source-failed', (_e, id: string, message: string) =>
@@ -3258,6 +3267,7 @@ function saveEverything(): void {
 }
 app.on('before-quit', () => {
   stopPresence()
+  stopTranslation()
   if (!leaving) log('before-quit')
   saveEverything()
 })

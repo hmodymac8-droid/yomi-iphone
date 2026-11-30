@@ -16,7 +16,8 @@
     "build": "npm run typecheck && electron-vite build",
     "postinstall": "install-electron && electron-builder install-app-deps",
     "build:unpack": "npm run build && electron-builder --dir",
-    "build:win": "npm run build && electron-builder --win",
+    "native:arm64": "node tools/native-arm64.mjs",
+    "build:win": "npm run build && npm run native:arm64 && electron-builder --win",
     "build:mac": "electron-vite build && electron-builder --mac",
     "build:linux": "electron-vite build && electron-builder --linux",
     "dev:web": "vite --config vite.web.config.ts",
@@ -25,6 +26,7 @@
     "web:upload": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/register-ts-ext.mjs tools/web-upload.ts",
     "test:sites": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/register-ts-ext.mjs tools/web-strict.ts",
     "web:find": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/register-ts-ext.mjs tools/web-find.ts",
+    "translation:files": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/register-ts-ext.mjs tools/translation-files.ts",
     "web:cors": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/register-ts-ext.mjs tools/web-cors.ts",
     "filter:names": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/register-ts-ext.mjs tools/filter-names.ts",
     "filter:build": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/register-ts-ext.mjs tools/filter-build.ts",
@@ -39,7 +41,9 @@
     "@fontsource-variable/noto-naskh-arabic": "^5.3.0",
     "@fontsource-variable/noto-sans-arabic": "^5.3.0",
     "cheerio": "^1.2.0",
-    "electron-updater": "^6.8.11"
+    "electron-updater": "^6.8.11",
+    "onnxruntime-node": "1.31.1",
+    "sharp": "0.35.5"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",

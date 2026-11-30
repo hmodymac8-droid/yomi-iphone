@@ -1,4 +1,5 @@
 import { ElectronAPI } from '@electron-toolkit/preload'
+import type { TranslationApi } from '../core/translation/api'
 
 export interface GrabResult {
   url: string
@@ -456,7 +457,7 @@ export interface MalTopItem {
 
 export type MalTopKind = 'popular' | 'manhwa' | 'manga' | 'manhua'
 
-export interface MangaApi {
+export interface MangaApi extends TranslationApi {
   /** True in the web version (the browser), where Windows-only features are hidden. */
   isWeb?: boolean
   /** Start reading a series' chapter list in the background (hovering its cover). */

@@ -27,6 +27,7 @@ jobs:
       - name: Build the installer (x64 + ARM in one)
         run: |
           npm run build
+          npm run native:arm64
           npx electron-builder --win --publish never
 
       - name: Publish the release

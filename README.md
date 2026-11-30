@@ -62,6 +62,18 @@ Tested end to end (title list, chapters, pages and images). Copy an address, pas
 - Dark and light themes.
 - **Optional AniList tracking**: connect your account to sync progress when you finish a chapter.
 
+## Translation (optional, coming in the next version)
+
+Yomi for Windows can translate speech bubbles while you read, and gets the next pages ready before you reach them. It
+is off until you turn it on in **Settings → Translation**: there you download the files that read the pages (43 MB,
+once) and choose the language and the translator (Google, MyMemory, or DeepL with your own key). Press **T** while
+reading to show or hide the translation. Pages are read on your PC; only their text is sent to the translator you
+choose.
+
+Manga translation based on the method of [**EchoSub Lens**](https://github.com/mPhpMaster/echo-sub-lens) by Mohammad
+Al-Safadi, a separate app that translates anything else on your screen, files and movies.
+[Licences](docs/translation/README.md)
+
 ## How to use
 
 1. Download **Yomi-Setup** from [Releases](https://github.com/hmodymac8-droid/yomi-manga-manhwa-reader/releases/latest) and run it.
@@ -117,6 +129,16 @@ npm run build:win  # make the installer in dist/
 - **تابع الأعمال** واعرف الفصول الجديدة فور صدورها.
 - **حمّل الفصول** للقراءة بدون إنترنت، أو صدّرها كملفات CBZ.
 - وضع داكن ووضع فاتح.
+
+### الترجمة (اختيارية، في الإصدار القادم)
+
+يستطيع يومي على ويندوز ترجمة فقاعات الحوار أثناء القراءة، ويجهّز الصفحات التالية قبل أن تصل إليها. الترجمة مطفأة حتى
+تفعّلها من **الإعدادات ← الترجمة**. ومن هناك تنزّل ملفات قراءة الصفحات (43 ميغابايت، مرة واحدة)، وتختار اللغة والمترجم
+(Google أو MyMemory، أو DeepL بمفتاحك الخاص). اضغط **T** أثناء القراءة لإظهار الترجمة أو إخفائها. تُقرأ الصفحات على
+جهازك، ولا يُرسل إلى المترجم الذي تختاره إلا نصها.
+
+ترجمة المانجا مبنية على طريقة [**EchoSub Lens**](https://github.com/mPhpMaster/echo-sub-lens)، من تطوير Mohammad
+Al-Safadi. وهو برنامج مستقل يترجم أي شيء آخر على الشاشة، والملفات والأفلام. [الرخص](docs/translation/README.md)
 
 ### طريقة الاستخدام
 

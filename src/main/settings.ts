@@ -1,5 +1,6 @@
 import { app } from 'electron'
 import { join } from 'path'
+import type { TranslationSettings } from '../core/translation/api'
 import { readJson, writeAtomic } from './safefile'
 
 /**
@@ -25,6 +26,8 @@ export interface AppSettings {
   siteWatch?: boolean
   /** The app's language. Missing means English. */
   language?: 'en' | 'ar'
+  /** What you chose for the translation of pages (see main/translation). Missing means off. */
+  translation?: Partial<TranslationSettings>
 }
 
 const DEFAULTS: AppSettings = { showLibrary: true }

@@ -174,6 +174,52 @@ function shrinkCover(buf: Buffer, type: string): { buf: Buffer; type: string } {
   }
 }
 
+/** A picture that was asked for, or what to answer instead. */
+type Fetched = { buf: Buffer; type: string } | { status: number; text: string }
+
+async function fetchPicture(
+  target: string,
+  referer: string | undefined,
+  key: string,
+  cover: boolean
+): Promise<Fetched> {
+  try {
+    const res = await fetchRemote(target, referer)
+    if (!res.ok) return { status: res.status, text: `upstream ${res.status}` }
+    // (an encrypted picture comes as plain bytes: decrypted here, see sealed.ts)
+    const got = unseal(
+      target,
+      Buffer.from(await res.arrayBuffer()),
+      (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
+    )
+    if (!got.type.startsWith('image/')) return { status: 502, text: 'upstream not an image' }
+    const out = cover ? shrinkCover(got.buf, got.type) : got
+    cachePut(key, out.type, out.buf)
+    return out
+  } catch {
+    return { status: 502, text: 'fetch failed' }
+  }
+}
+
+// The same picture asked for again while it is still on its way (the reader shows it, finds its white borders and
+// translates it) is downloaded once. Every request makes its own Response from it.
+const onTheWay = new Map<string, Promise<Fetched>>()
+
+function fetchOnce(
+  target: string,
+  referer: string | undefined,
+  key: string,
+  cover: boolean
+): Promise<Fetched> {
+  const id = key + '\n' + (referer ?? '')
+  let p = onTheWay.get(id)
+  if (!p) {
+    p = fetchPicture(target, referer, key, cover).finally(() => onTheWay.delete(id))
+    onTheWay.set(id, p)
+  }
+  return p
+}
+
 // Two kinds of URLs:
 //   mr-img://img/?u=<image url>&r=<referer url>   remote image (cached on disk after the first download)
 //   mr-img://local/?f=<dir>/<file>                a page saved by the download manager
@@ -214,24 +260,12 @@ export function installImageProxy(): void {
       }
     }
 
+    const got = await fetchOnce(target, referer, key, cover)
     try {
-      const res = await fetchRemote(target, referer)
-      if (!res.ok) return new Response(`upstream ${res.status}`, { status: res.status })
-      // (an encrypted picture comes as plain bytes: decrypted here, see sealed.ts)
-      const got = unseal(
-        target,
-        Buffer.from(await res.arrayBuffer()),
-        (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
-      )
-      const type = got.type
-      if (!type.startsWith('image/')) return new Response('upstream not an image', { status: 502 })
-      let buf: Buffer = got.buf
-      let outType = type
-      if (cover) ({ buf, type: outType } = shrinkCover(buf, type))
-      cachePut(key, outType, buf)
-      return new Response(bytes(buf), { headers: { 'content-type': outType, 'cache-control': 'max-age=31536000' } })
+      if ('status' in got) return new Response(got.text, { status: got.status })
+      return new Response(bytes(got.buf), { headers: { 'content-type': got.type, 'cache-control': 'max-age=31536000' } })
     } catch {
-      return new Response('fetch failed', { status: 502 })
+      return new Response('fetch failed', { status: 502 }) // (a status like 304 cannot be passed on with a text)
     }
   })
 }

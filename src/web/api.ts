@@ -15,6 +15,7 @@ import type {
   SeriesDetail,
   SourceInfo
 } from '../preload/index.d'
+import type { TranslationSettings } from '../core/translation/api'
 import type { GetPage } from '../core/series'
 import { newestChapters, wholeSeries } from '../core/wholeSeries'
 import { plainChapter } from '../core/chapter'
@@ -155,6 +156,14 @@ const emptySearch: SearchResult = {
   genres: []
 }
 const idleUpdate: AppUpdateState = { state: 'none', current: 'web' }
+const noTranslation: TranslationSettings = {
+  enabled: false,
+  target: 'en',
+  translator: 'google',
+  sounds: false,
+  ahead: false,
+  aheadOnBattery: false
+}
 
 const slugOf = (url: string): string =>
   titleFromUrl(url)
@@ -274,6 +283,35 @@ export const webApi = {
   sourceFailed: async () => ({ kind: 'none', availability: 'ok', outOfRotation: false }),
   pageBytes: async () => null,
   coverBytes: async () => null,
+
+  // ---- translation of pages: only in the Windows app (it reads them on the computer) ----
+  translationStatus: async () => ({
+    available: false,
+    error: null,
+    settings: noTranslation,
+    translators: [],
+    keys: [],
+    saved: 0,
+    installSize: 0,
+    install: null,
+    runtimeUrl: ''
+  }),
+  translationSettingsSet: async () => noTranslation,
+  translationKeySet: async () => false,
+  translationSeriesGet: async () => ({}),
+  translationSeriesSet: async () => undefined,
+  translationClear: async () => undefined,
+  translationInstall: async () => 'cancelled',
+  translationInstallCancel: noop,
+  translationRecheck: async () => undefined,
+  translationLicences: async () => undefined,
+  onTranslationInstall: off,
+  translationWarm: noop,
+  translationOpen: noop,
+  translationView: noop,
+  translationClose: noop,
+  translationRetry: noop,
+  onTranslation: off,
 
   // ---- your reading, kept in this browser ----
   progressGet: async (url) => store.progressGet(url),

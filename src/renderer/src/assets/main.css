@@ -428,7 +428,7 @@ select { cursor: pointer; }
 .widthctl { display: inline-flex; align-items: center; gap: 2px; }
 .widthctl span { font-size: 11px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; min-width: 52px; text-align: center; }
 .rmenu { position: relative; }
-.rmenupop { position: absolute; top: 44px; right: 0; z-index: 30; min-width: 250px; background: var(--popover); border: 1px solid var(--border); border-radius: 6px; padding: 6px; box-shadow: var(--shadow-cover); display: flex; flex-direction: column; gap: 2px; }
+.rmenupop { position: absolute; top: 44px; inset-inline-end: 0; z-index: 30; min-width: 250px; background: var(--popover); border: 1px solid var(--border); border-radius: 6px; padding: 6px; box-shadow: var(--shadow-cover); display: flex; flex-direction: column; gap: 2px; }
 .readerview .bar .rmenupop button { display: flex; justify-content: space-between; gap: 14px; border: 0; background: transparent; padding: 9px 10px; border-radius: 4px; font-size: 12px; color: var(--muted-foreground); text-align: start; }
 .readerview .bar .rmenupop button b { color: var(--foreground); font-weight: 500; }
 .readerview .bar .rmenupop button:hover { background: var(--secondary); }
@@ -678,7 +678,7 @@ select { cursor: pointer; }
 .pageinner { position: relative; flex: none; max-width: 100%; }
 .pageinner.sized { container-type: inline-size; }
 .pageinner .page.fit-width { width: 100%; }
-.reader .page { filter: var(--pagefilter, none); }
+.reader .page, .reader .tlayer { filter: var(--pagefilter, none); }
 .autoscroll { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 11; display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 12px; border-radius: 8px; border: 1px solid var(--border); background: color-mix(in oklab, var(--background) 94%, transparent); font-size: 12px; color: var(--muted-foreground); }
 .autoscroll b { color: var(--foreground); font-weight: 500; font-variant-numeric: tabular-nums; }
 .autoscroll .secondary { padding: 5px 12px; }
@@ -889,7 +889,7 @@ select { cursor: pointer; }
 .srcs button .rlang { margin-inline-start: 6px; padding: 0 4px; border: 1px solid var(--border); border-radius: 3px; font-size: 10px; letter-spacing: 0.04em; opacity: 0.8; }
 .desc .storyfrom { font-size: 11px; color: var(--muted-foreground); white-space: nowrap; }
 /* Reader: page brightness (turned down for reading at night) */
-.readerview .page { filter: brightness(var(--page-bright, 1)); }
+.readerview .page, .readerview .tlayer { filter: brightness(var(--page-bright, 1)); }
 .rbright { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; }
 .rbright .rlabel b { color: var(--foreground); font-weight: 600; margin-inline-start: 4px; font-variant-numeric: tabular-nums; }
 .rbrightrow { display: flex; align-items: center; gap: 8px; }

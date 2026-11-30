@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { t } from '../i18n'
+import { TranslationInLens } from './TranslationLayer'
 
 const MIN = 1.2
 const MAX = 5
@@ -9,6 +10,8 @@ const H = 240
 
 interface Spot {
   src: string
+  /** the address the reader gave the picture (the browser may write it another way) */
+  page: string
   x: number
   y: number
   /** where the pointer is on the page picture, in screen pixels from its top-left corner */
@@ -52,6 +55,7 @@ export default function ZoomLens({
       const r = img.getBoundingClientRect()
       setSpot({
         src: img.currentSrc || img.src,
+        page: img.getAttribute('src') ?? '',
         x,
         y,
         px: x - r.left,
@@ -136,7 +140,17 @@ export default function ZoomLens({
             backgroundPosition: `${bx}px ${by}px`,
             ['--pagefilter' as string]: filter ?? 'none'
           }}
-        />
+        >
+          <TranslationInLens
+            key={spot.page}
+            src={spot.page}
+            w={spot.w}
+            h={spot.h}
+            mag={mag}
+            left={bx}
+            top={by}
+          />
+        </div>
       </div>
     </>
   )

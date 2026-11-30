@@ -3,6 +3,7 @@ import { currentLang, num, setLang, t } from '../i18n'
 import { IS_WEB } from '../lib'
 import { AccountDialog, AccountSetting } from './Account'
 import { InstallSetting } from './Install'
+import { TranslationSetting } from './TranslationSettings'
 import type {
   AniListImportResult,
   AniListStatus,
@@ -110,6 +111,8 @@ export default function Settings(): React.JSX.Element {
               <span>{t('Show the Yomi Library')}</span>
             </label>
           </section>
+
+          {!IS_WEB && <TranslationSetting />}
 
           <AutoDownloadSetting />
 
