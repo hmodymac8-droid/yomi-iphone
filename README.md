@@ -12,7 +12,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-000000?style=flat-square&logo=windows&logoColor=white" alt="Windows 10 and 11">
   <img src="https://img.shields.io/badge/x64%20%2B%20ARM-one%20installer-dcbc33?style=flat-square" alt="x64 and ARM">
-  <img src="https://img.shields.io/badge/version-1.1.2-dcbc33?style=flat-square" alt="Version 1.1.2">
+  <img src="https://img.shields.io/badge/version-1.8.0-dcbc33?style=flat-square" alt="Version 1.8.0">
 </p>
 
 <p align="center">
@@ -62,7 +62,7 @@ Tested end to end (title list, chapters, pages and images). Copy an address, pas
 - Dark and light themes.
 - **Optional AniList tracking**: connect your account to sync progress when you finish a chapter.
 
-## Translation (optional, coming in the next version)
+## Translation (optional)
 
 Yomi for Windows can translate speech bubbles while you read, and gets the next pages ready before you reach them. It
 is off until you turn it on in **Settings → Translation**: there you download the files that read the pages (43 MB,
@@ -130,7 +130,7 @@ npm run build:win  # make the installer in dist/
 - **حمّل الفصول** للقراءة بدون إنترنت، أو صدّرها كملفات CBZ.
 - وضع داكن ووضع فاتح.
 
-### الترجمة (اختيارية، في الإصدار القادم)
+### الترجمة (اختيارية)
 
 يستطيع يومي على ويندوز ترجمة فقاعات الحوار أثناء القراءة، ويجهّز الصفحات التالية قبل أن تصل إليها. الترجمة مطفأة حتى
 تفعّلها من **الإعدادات ← الترجمة**. ومن هناك تنزّل ملفات قراءة الصفحات (43 ميغابايت، مرة واحدة)، وتختار اللغة والمترجم
