@@ -373,6 +373,22 @@ export function grabChapterFast(url: string): Promise<GrabResult> {
   return p
 }
 
+let prefetchingLight = false
+/**
+ * The same for a chapter the mouse rests on: one at a time, and only where it is a plain request (moving down a long
+ * list must not open one hidden browser after another).
+ */
+export async function prefetchLight(url: string): Promise<string[]> {
+  if (prefetchingLight) return []
+  if (!feedFor(url) && getMode(new URL(url).hostname + '|chapter') !== 'static') return []
+  prefetchingLight = true
+  try {
+    return await prefetchChapter(url)
+  } finally {
+    prefetchingLight = false
+  }
+}
+
 /** Warms the cache for a chapter the reader is likely to open next. Returns its first page URLs. */
 export async function prefetchChapter(url: string): Promise<string[]> {
   try {

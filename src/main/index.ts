@@ -105,7 +105,7 @@ import { startSourceProber } from './prober'
 import type { HealthStep } from '../preload/index.d'
 import { flushCounts } from './chapterCounts'
 import { keepBecause, keepGrid, keepTop, savedBecause, savedGrid, savedTop } from './home'
-import { grabChapterFast, prefetchChapter, setSourceSignal, settleVerifications } from './fastgrab'
+import { grabChapterFast, prefetchChapter, prefetchLight, setSourceSignal, settleVerifications } from './fastgrab'
 import { flushModes } from './hostmode'
 import { detectSource } from './sources'
 import { flushProgress, getProgress, hideProgress, recentProgress, saveProgress } from './progress'
@@ -444,7 +444,7 @@ async function runSiteCheck(id: string): Promise<void> {
   let pages: string[] = []
   let fewPages = 0 // the newest chapters had only this many pages (judged with the image size below)
   let go = await step('Title list', async () => {
-    hits = search('', [id], 'site', 0, 30).hits
+    hits = (await searchAsync('', [id], 'site', 0, 30)).hits
     if (hits.length === 0)
       return { status: 'fail', detail: 'No titles saved for this site. Try "Re-scan titles".' }
     const total = listSources().find((x) => x.id === id)?.count ?? hits.length
@@ -1063,7 +1063,9 @@ app.whenReady().then(async () => {
     void shell.openPath(r.filePaths[0])
     return out
   })
-  ipcMain.handle('prefetch-chapter', (_e, url: string) => prefetchChapter(url))
+  ipcMain.handle('prefetch-chapter', (_e, url: string, light?: boolean) =>
+    light ? prefetchLight(url) : prefetchChapter(url)
+  )
 
   ipcMain.handle('grab-chapter', async (_e, url: string) => {
     // chapter opens are timed per site, for the speed dots and for picking the fastest site

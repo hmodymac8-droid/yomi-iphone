@@ -38,7 +38,8 @@ const api = {
     return () => ipcRenderer.removeListener('updates-changed', h)
   },
   getSeriesCached: (url: string) => ipcRenderer.invoke('get-series-cached', url),
-  prefetchChapter: (url: string) => ipcRenderer.invoke('prefetch-chapter', url),
+  prefetchChapter: (url: string, light?: boolean) =>
+    ipcRenderer.invoke('prefetch-chapter', url, light),
   downloadEnqueue: (reqs: unknown) => ipcRenderer.invoke('dl-enqueue', reqs),
   downloadList: () => ipcRenderer.invoke('dl-list'),
   downloadGet: (chapterUrl: string) => ipcRenderer.invoke('dl-get', chapterUrl),

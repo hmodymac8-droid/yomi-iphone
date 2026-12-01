@@ -752,7 +752,7 @@ export default function Series({ series, onBack, onRead, onOpen, backLabel }: Pr
                     window.clearTimeout(hoverTimer.current)
                     if (!IS_WEB && !offline)
                       hoverTimer.current = window.setTimeout(
-                        () => void window.api.prefetchChapter(c.url),
+                        () => void window.api.prefetchChapter(c.url, true).catch(() => undefined),
                         300
                       )
                   }}

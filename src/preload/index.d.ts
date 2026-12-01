@@ -488,7 +488,7 @@ export interface MangaApi extends TranslationApi {
   /** Last known chapter list for a series (instant), or null. */
   getSeriesCached: (url: string) => Promise<SeriesDetail | null>
   /** Warms the page-list cache for a chapter; resolves with its first page URLs. */
-  prefetchChapter: (url: string) => Promise<string[]>
+  prefetchChapter: (url: string, light?: boolean) => Promise<string[]>
   downloadEnqueue: (reqs: DownloadRequest[]) => Promise<void>
   downloadList: () => Promise<DownloadItem[]>
   downloadGet: (chapterUrl: string) => Promise<DownloadItem | null>

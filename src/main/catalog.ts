@@ -2779,9 +2779,9 @@ function cacheSeries(d: SeriesDetail): void {
   const c = loadSeriesCache()
   c[d.url] = { at: Date.now(), checkedAt: Date.now(), detail: d }
   const keys = Object.keys(c)
-  if (keys.length > 300) {
+  if (keys.length > 600) {
     keys.sort((a, b) => c[a].at - c[b].at)
-    for (const k of keys.slice(0, keys.length - 300)) delete c[k]
+    for (const k of keys.slice(0, keys.length - 600)) delete c[k]
   }
   if (seriesTimer) clearTimeout(seriesTimer)
   seriesTimer = setTimeout(saveSeriesCacheBg, 1500)
