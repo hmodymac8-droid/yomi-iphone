@@ -1,10 +1,9 @@
 import { readFileSync } from 'fs'
 import type { SearchHit, SeriesDetail } from '../preload/index.d'
-import { getSeriesCached, openSeries, search } from './catalog'
+import { findTitle, getSeriesCached, openSeries } from './catalog'
 import { numberOf } from './gapfillLogic'
 import { parseBackup, readNumbers, shelfFor, type MihonManga } from './mihonLogic'
 import { applyForwardProgress, getProgress } from './progress'
-import { normalizeTitle } from '../core/repair'
 import { getFollow, setCategory, setFollow } from './updates'
 
 /*
@@ -34,12 +33,10 @@ const cleanName = (s: string): string =>
     .replace(/\(.*?\)|\b(scans?|comics?|toons?|manga|manhwa|\.\w+)\b|[^a-z0-9؀-ۿ]+/g, '')
 
 /** The same title on your sites; the site with the same name as the Mihon source first. */
-function findOnYourSites(
+async function findOnYourSites(
   m: MihonManga
-): { hit: SearchHit; entry: SearchHit['entries'][number] } | null {
-  const want = normalizeTitle(m.title)
-  if (!want) return null
-  const hit = search(m.title, [], 'az', 0, 8).hits.find((h) => normalizeTitle(h.title) === want)
+): Promise<{ hit: SearchHit; entry: SearchHit['entries'][number] } | null> {
+  const hit = await findTitle(m.title)
   if (!hit || hit.entries.length === 0) return null
   const src = cleanName(m.sourceName)
   const same =
@@ -77,7 +74,7 @@ export async function importMihonBackup(
   let done = 0
   for (const m of library) {
     onProgress({ done: done++, total: library.length * 2, title: m.title })
-    const found = findOnYourSites(m)
+    const found = await findOnYourSites(m)
     if (!found) {
       result.notFound.push(m.title)
       continue

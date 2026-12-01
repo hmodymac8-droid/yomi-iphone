@@ -103,10 +103,30 @@ async function recsFor(title: string, seriesUrl?: string): Promise<RecTitle[]> {
   const key = link ? 'id:' + link.mediaId : 't:' + normalizeTitle(title)
   const c = load()[key]
   if (c && Date.now() - c.at < KEEP_MS) return c.recs
-  const recs = await askAniList(link ? { id: link.mediaId } : { search: title })
-  load()[key] = { at: Date.now(), recs }
-  saveSoon()
-  return recs
+  const fresh = askOnce(key, link ? { id: link.mediaId } : { search: title })
+  if (!c) return fresh
+  // an older answer is used as it is, and the new one next time
+  fresh.catch(() => undefined)
+  return c.recs
+}
+
+/** One question to AniList at a time, and the same one only once. */
+const asking = new Map<string, Promise<RecTitle[]>>()
+let last: Promise<unknown> = Promise.resolve()
+function askOnce(key: string, vars: { id?: number; search?: string }): Promise<RecTitle[]> {
+  let p = asking.get(key)
+  if (!p) {
+    const ask = async (): Promise<RecTitle[]> => {
+      const recs = await askAniList(vars)
+      load()[key] = { at: Date.now(), recs }
+      saveSoon()
+      return recs
+    }
+    p = last.then(ask, ask).finally(() => asking.delete(key))
+    last = p
+    asking.set(key, p)
+  }
+  return p
 }
 
 /** The recommended titles that are on your sites, best rated first (at most `limit`). */
@@ -137,10 +157,11 @@ export async function similarTo(title: string, seriesUrl?: string): Promise<Sear
   return await onYourSites(recs, normalizeTitle(title), 18)
 }
 
-/** "Because you read X" rows for Discover: from the series you read most recently. */
+/** "Because you read X" rows for Discover: from the series you read most recently. Fails when AniList didn't answer. */
 export async function becauseYouRead(rows = 2): Promise<{ title: string; hits: SearchHit[] }[]> {
   const out: { title: string; hits: SearchHit[] }[] = []
   const seen = new Set<string>()
+  let failed = false
   for (const p of recentProgress(8)) {
     if (out.length >= rows) break
     const k = normalizeTitle(p.title)
@@ -150,8 +171,9 @@ export async function becauseYouRead(rows = 2): Promise<{ title: string; hits: S
       const hits = await similarTo(p.title, p.seriesUrl)
       if (hits.length >= 3) out.push({ title: p.title, hits })
     } catch {
-      /* no answer from AniList right now: skip this row */
+      failed = true // no answer from AniList right now: skip this row
     }
   }
+  if (failed && out.length === 0) throw new Error('AniList did not answer')
   return out
 }

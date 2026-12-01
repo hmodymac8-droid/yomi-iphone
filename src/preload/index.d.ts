@@ -95,6 +95,8 @@ export interface SeriesEntry {
 export interface SearchHit {
   key: string
   title: string
+  /** When sorted by chapters: how many it has (0 = not known yet, negative = the newest chapter's number). */
+  chapters?: number
   cover: string
   /** The cover as scanned (a small thumbnail), used if the full-size one fails to load. */
   coverFallback: string
@@ -310,6 +312,8 @@ export interface SeriesStart {
   /** The site you picked for this title, if it is one of these. */
   pinned?: string
   speeds: Record<string, SiteSpeed>
+  /** Yomi chose the site (no pick of yours, and nothing read yet): it may move to a better one (betterSite). */
+  chosen?: boolean
 }
 
 export interface ProgressRecord {
@@ -461,7 +465,8 @@ export interface MangaApi extends TranslationApi {
   /** True in the web version (the browser), where Windows-only features are hidden. */
   isWeb?: boolean
   /** Start reading a series' chapter list in the background (hovering its cover). */
-  prefetchSeries: (sourceId: string, url: string) => Promise<void>
+  /** Gets a title's chapter list ready, from the site it would open from. */
+  prefetchSeries: (title: string, entries: SearchHit['entries'], lang: string) => Promise<void>
   /** The chapters found so far while a long chapter list is still being read. */
   onSeriesPartial: (cb: (d: SeriesDetail) => void) => () => void
   /** What the site detection is doing right now (shown while a site is being added). */
@@ -593,7 +598,8 @@ export interface MangaApi extends TranslationApi {
   /** AniList's recommendations for a title, kept to the titles on your sites. */
   recsSimilar: (title: string, seriesUrl?: string) => Promise<SearchHit[]>
   /** "Because you read X" rows, from the series you read most recently. */
-  recsBecause: () => Promise<{ title: string; hits: SearchHit[] }[]>
+  /** (`saved`: the rows shown last, at once) */
+  recsBecause: (saved?: boolean) => Promise<{ title: string; hits: SearchHit[] }[]>
   /** The daily site check: last run, the one going now and every site's last 14 days. */
   watchStatus: () => Promise<SiteWatchStatus>
   /** Checks every site now (joins a run that is going). */
@@ -603,7 +609,10 @@ export interface MangaApi extends TranslationApi {
   /** MyAnimeList's score, rank and members for a title (null when it isn't sure which entry it is, or is off). */
   malInfo: (title: string) => Promise<MalInfo | null>
   /** A MyAnimeList top list, kept to the titles on your sites. */
-  malTop: (kind: MalTopKind) => Promise<{ hit: SearchHit; score: string; rank: number }[]>
+  malTop: (
+    kind: MalTopKind,
+    saved?: boolean
+  ) => Promise<{ hit: SearchHit; score: string; rank: number }[]>
   /** Chapters this list lacks (holes, or newer ones) that your other sites have for the same title. */
   fillGaps: (
     title: string,
@@ -626,10 +635,18 @@ export interface MangaApi extends TranslationApi {
     entries: { sourceId: string; sourceName: string; url: string }[]
   ) => Promise<{ text: string; from?: string }>
   /** Which site a series page opens from, and a speed dot for each site. */
+  /** `lang`: the language you read in, for choosing a site when you haven't. */
   seriesStart: (
     title: string,
-    entries: { sourceId: string; sourceName: string; url: string }[]
+    entries: { sourceId: string; sourceName: string; url: string }[],
+    lang: string
   ) => Promise<SeriesStart>
+  /** A better site than the one Yomi chose to open this title from, with how many chapters it has. */
+  betterSite: (
+    entries: { sourceId: string; sourceName: string; url: string }[],
+    url: string,
+    lang: string
+  ) => Promise<{ sourceId: string; sourceName: string; url: string; chapters: number } | null>
   pinnedSite: (title: string) => Promise<string | null>
   listSources: () => Promise<SourceInfo[]>
   /** True while the library could not be read from disk (it is tried again by itself). */
@@ -653,11 +670,14 @@ export interface MangaApi extends TranslationApi {
   pageBytes: (src: string) => Promise<{ type: string; data: Uint8Array } | null>
   crawl: (id: string) => Promise<void>
   cancelCrawl: (id: string) => Promise<void>
+  /** Discover's first page as it was shown last with these sites and this order, if it was. */
+  searchSaved: (sourceIds: string[], sort: string) => Promise<SearchResult | null>
   /** `sourceIds`: the sites to search; an empty list searches all of them. */
   search: (
     q: string,
     sourceIds: string[],
-    sort: 'site' | 'az' | 'za' | 'sites' | 'genre',
+    /** one or more orders joined with "+" (see core/sortOrder.ts) */
+    sort: string,
     offset: number,
     limit: number,
     kind?: 'manga' | 'manhwa' | 'manhua',

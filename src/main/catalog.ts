@@ -22,6 +22,7 @@ import {
   newsDataChapters,
   parseMeta,
   parseSeries,
+  listChapterNumbers,
   parseSeriesList,
   parseSeriesMeta,
   upgradeCover,
@@ -46,8 +47,13 @@ import { getMode, setMode, type Mode } from './hostmode'
 import { matchBuiltin } from './sources'
 import { applyRelocation, normalizeTitle, orderSourceIds, rewriteDetailUrls } from '../core/repair'
 import { pinMap } from './pins'
+import { recordListSpeed } from './health'
 import { getSettings, settingsVersion } from './settings'
-import { crawledMeta, genreIndexVersion, setFeedTags, urlKey } from './genres'
+import { crawledMeta, genreIndexVersion, genreLookupWork, setFeedTags, urlKey } from './genres'
+import { countsVersion, forgetCounts, rememberCounts, savedCount } from './chapterCounts'
+import { titleCount } from '../core/chapterCounts'
+import { parseSort, sortText, type SortOrder } from '../core/sortOrder'
+import { SLICE_EVERY, runSliced, runSync, sortWork } from '../core/slices'
 import { feedList, feedSeries, registerFeedSources, reregisterFeed } from './feedapi'
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
@@ -279,7 +285,7 @@ function schedulePrune(): void {
         if (await pruneSite(s, src)) changed = true
       }
       if (changed) {
-        freshSearch()
+        refreshSearch()
         saveSoon()
       }
     })().catch((e) => console.error('catalog tidy-up failed', e))
@@ -724,7 +730,7 @@ export function updateSource(id: string, mutate: (src: SourceDef) => void): Sour
   const src = load().sources.find((s) => s.id === id)
   if (!src) return undefined
   mutate(src)
-  freshSearch()
+  refreshSearch()
   saveSoon(true)
   return src
 }
@@ -803,10 +809,10 @@ export function listSources(): SourceInfo[] {
 
 export function addSource(def: SourceDef): SourceInfo {
   registerFeedSources([def])
-  freshSearch()
   const s = load()
   const old = s.sources.find((x) => x.id === def.id)
   if (!old) {
+    freshSearch()
     s.sources.push(def)
     s.series[def.id] = []
     saveSoon(true)
@@ -821,12 +827,13 @@ export function addSource(def: SourceDef): SourceInfo {
     if (structural || !!old.sitemapChecked !== !!def.sitemapChecked) {
       // Same site added again with a better way of listing it: use the new definition and keep the titles we have.
       Object.assign(old, def)
+      refreshSearch()
       // A new way of listing means the next scan should walk the whole list again; a bare flag change doesn't.
       if (structural) clearScanState(def.id)
       saveSoon(true)
     }
   }
-  mergeTitleOnly(s)
+  if (mergeTitleOnly(s)) freshSearch()
   return (
     listSources().find((x) => x.id === def.id) ??
     ({ ...def, count: 0, crawling: false, hidden: false } as SourceInfo)
@@ -915,6 +922,7 @@ export function removeSource(id: string): void {
   const s = load()
   crawling.get(id) && (crawling.get(id)!.cancel = true)
   s.sources = s.sources.filter((x) => x.id !== id)
+  forgetCounts((s.series[id] ?? []).map((e) => e.url))
   delete s.series[id]
   clearScanState(id)
   saveSoon(true)
@@ -929,7 +937,7 @@ export function cancelCrawl(id: string): void {
 // Series list pages (the catalog scan)
 // ---------------------------------------------------------------------------------------------
 
-type ListItem = { url: string; title: string; cover: string }
+type ListItem = { url: string; title: string; cover: string; chapters?: number }
 
 // Runs inside the page: finds series cards (links matching seriesRe) with title + cover.
 const extractScript = (seriesRe: string): string => `(() => {
@@ -983,7 +991,13 @@ async function extractWithPolling(
     items = await win.webContents.executeJavaScript(extractScript(seriesRe))
     if (items.length > 0) {
       await sleep(150) // let lazy-set covers settle once
-      return await win.webContents.executeJavaScript(extractScript(seriesRe))
+      items = await win.webContents.executeJavaScript(extractScript(seriesRe))
+      // (how many chapters each title has is read from the same page by the shared code)
+      const html: string = await win.webContents
+        .executeJavaScript('document.documentElement.outerHTML.slice(0, 3000000)')
+        .catch(() => '')
+      const counts = listChapterNumbers(html, win.webContents.getURL(), seriesRe)
+      return items.map((it) => ({ ...it, chapters: counts.get(it.url) }))
     }
     await sleep(200)
   }
@@ -1144,6 +1158,7 @@ async function importFeed(
   for (;;) {
     if (ctl.cancel) return page
     const r = await feedList(src.api!, origin, page)
+    rememberCounts(r.items, true)
     for (const it of r.items) {
       if (it.novel) continue // novels have no pictures to read
       const old = known.get(it.url)
@@ -1247,6 +1262,7 @@ export async function crawlSource(id: string, emit: (p: CrawlProgress) => void):
         let ended = false
         for (let i = 0; i < nums.length; i++) {
           let r = results[i]
+          rememberCounts(r.items, true)
           if (r.items.length === 0 && !r.error && nums[i] > startPage) {
             // An empty page could be the real end of the list, or the site briefly refusing us (rate limit).
             // Wait and look again before deciding it is the end.
@@ -1350,29 +1366,43 @@ interface Grp {
   coverE: SeriesEntry | null // the first entry that has a cover
   coverSrc: SourceDef | null
   more?: { e: SeriesEntry; src: SourceDef }[] // the same title on other sites
+  kind?: SeriesType | null // its type and genres, worked out when they are first needed (see kindsWork)
+  genres?: string[]
 }
 
-// The last full list of groups, so turning pages (or re-asking the same thing) costs nothing until the catalog changes.
-// `base` is the same without the catalog's change counter: while background scans keep adding titles, a search less
-// than a minute old is reused instead of re-sorting every title on each page turn (new titles show within a minute).
-// Your own changes (adding or deleting a site, Settings) clear it straight away.
-// The last few searches are kept (switching sort order and back is instant); each holds only pointers to entries.
-type SavedSearch = { sig: string; base: string; at: number; groups: Grp[] }
-let savedSearches: SavedSearch[] = []
-const KEEP_SEARCHES = 2
-const FORGET_SEARCHES_MS = 3 * 60 * 1000 // nothing searched for this long: give the memory back
-let forgetTimer: NodeJS.Timeout | undefined
-function rememberSearch(x: SavedSearch): void {
-  savedSearches = [x, ...savedSearches.filter((y) => y.base !== x.base)].slice(0, KEEP_SEARCHES)
+/*
+ * Every title on all your sites, grouped, with the hidden ones left out, in no special order. Everything is made from
+ * this one list: each sort order, searches, suggestions and the top lists. It used to be built again for each of them,
+ * and two of them were built side by side every time Yomi started.
+ *
+ * Only your own changes (adding or deleting a site, Settings) make a screen wait for a new list. After anything else
+ * (background scans, what an opened page said) the list in use still answers: for a minute as it is, and after that
+ * while a new one is put together.
+ */
+interface Base {
+  hard: string
+  version: string
+  at: number
+  groups: Grp[]
+  byKey: Map<string, Grp>
+  /** The names left out of every list. */
+  hide: Set<string>
 }
-function searchedNow(): void {
-  if (forgetTimer) clearTimeout(forgetTimer)
-  forgetTimer = setTimeout(() => (savedSearches = []), FORGET_SEARCHES_MS)
-}
+let base: Base | null = null
+let nextBase: { hard: string; list: Promise<Base> } | null = null
+let resets = 0
 const STALE_OK_MS = 60 * 1000
-/** Forget the saved search, so the next one shows a change you just made. */
+const hardVersion = (): string => resets + '|' + settingsVersion()
+const softVersion = (): string => `${catalogVersion}|${metaVersion}|${genreIndexVersion()}`
+
+/** Put a new list together before the next answer, so it shows a change you just made. */
 function freshSearch(): void {
-  savedSearches = []
+  resets++
+}
+/** A site's status changed: the next answer may still come from the list in use, while a new one is made. */
+function refreshSearch(): void {
+  catalogVersion++
+  if (base) base.at = 0
 }
 
 /**
@@ -1404,9 +1434,9 @@ function toHit(g: Grp): SearchHit {
   }
 }
 
-/** `sourceIds` are the sites to search; an empty list means all of them. */
-// A new mix of the sites every time the app starts (the same one while it runs, so turning pages is stable).
-const MIX_SEED = (Math.random() * 0xffffffff) >>> 0
+// A new mix of the sites every day (the same one while the app runs, so turning pages is stable). It used to be a new
+// one at every start, with covers that were almost never saved yet.
+const MIX_SEED = Math.imul(Math.floor(Date.now() / 86400000), 0x9e3779b1) >>> 0
 function mixHash(key: string): number {
   let h = MIX_SEED ^ 0x9e3779b9
   for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x85ebca6b) >>> 0
@@ -1419,16 +1449,31 @@ export function debugSeriesOrder(id: string): string[] {
   return (load().series[id] ?? []).map((e) => e.url)
 }
 
+/** `sourceIds` are the sites to search; an empty list means all of them. `sort`: see core/sortOrder.ts. */
 export function search(
   q: string,
   sourceIds: string[],
-  sort: 'site' | 'az' | 'za' | 'sites' | 'genre',
+  sort: string,
   offset: number,
   limit: number,
   kind?: SeriesType,
   genre?: string
 ): SearchResult {
-  return pick(groupsFor(q, sourceIds, sort), kind, genre, offset, limit)
+  return runSync(searchWork(baseNow(), q, sourceIds, sort, offset, limit, kind, genre))
+}
+
+/** search() for the screen: the same answer, but the app keeps responding while a new list is put together. */
+export async function searchAsync(
+  q: string,
+  sourceIds: string[],
+  sort: string,
+  offset: number,
+  limit: number,
+  kind?: SeriesType,
+  genre?: string
+): Promise<SearchResult> {
+  const b = await baseReady()
+  return runSliced(searchWork(b, q, sourceIds, sort, offset, limit, kind, genre))
 }
 
 /**
@@ -1436,100 +1481,83 @@ export function search(
  * directly in the whole list instead of searching all ~400,000 titles once per name, which froze the app for 1-2
  * seconds when a series page opened.
  */
-const byKey = new WeakMap<Grp[], Map<string, Grp>>()
 export async function findTitle(title: string): Promise<SearchHit | null> {
   const want = norm(title)
-  if (!want) return null
-  const groups = await groupsForAsync('', [], 'az')
-  let m = byKey.get(groups)
-  if (!m) {
-    m = new Map()
-    for (const g of groups) if (!m.has(g.key)) m.set(g.key, g)
-    byKey.set(groups, m)
-  }
-  const g = m.get(want)
+  const g = want ? (await baseReady()).byKey.get(want) : undefined
   return g ? toHit(g) : null
 }
 
-type SortKind = 'site' | 'az' | 'za' | 'sites' | 'genre'
-
 /*
- * Grouping all ~400,000 titles and working out each one's type and genres takes 2-3 seconds the first time after
+ * Grouping all ~400,000 titles and working out each one's type and genres takes a few seconds the first time after
  * start (afterwards it is kept). Done in one go, it froze the whole app: covers, clicks, everything. The work is
- * written as generators that pause every couple of thousand titles; the search the screen asks for (searchAsync)
- * runs them in slices of about 12 ms, so the app keeps answering in between. Other callers still run them in one go.
+ * written as generators that pause every couple of thousand titles; what the screens ask for runs in slices of about
+ * 12 ms (core/slices.ts), so the app keeps answering in between. Other callers still run them in one go.
  */
-const SLICE_EVERY = 2000
-function runSync<T>(gen: Generator<void, T, void>): T {
-  for (;;) {
-    const r = gen.next()
-    if (r.done) return r.value
-  }
+function startBase(hard: string): Promise<Base> {
+  if (nextBase?.hard === hard) return nextBase.list
+  const list = runSliced(baseWork(hard))
+    .then((b) => {
+      if (hard === hardVersion()) base = b
+      return b
+    })
+    .finally(() => {
+      if (nextBase?.list === list) nextBase = null
+    })
+  nextBase = { hard, list }
+  return list
 }
-async function runSliced<T>(gen: Generator<void, T, void>): Promise<T> {
-  let start = Date.now()
+
+async function baseReady(): Promise<Base> {
+  load()
+  loadMeta() // (reading these for the first time counts as a change: do it before looking at the versions)
   for (;;) {
-    const r = gen.next()
-    if (r.done) return r.value
-    if (Date.now() - start > 12) {
-      await new Promise((res) => setImmediate(res))
-      start = Date.now()
+    const hard = hardVersion()
+    if (base?.hard === hard) {
+      if (base.version !== softVersion() && Date.now() - base.at > STALE_OK_MS)
+        void startBase(hard).catch((e) => console.error('title list failed', e))
+      return base
     }
+    const b = await startBase(hard)
+    if (hard === hardVersion()) return b // (else you changed something meanwhile: once more)
   }
 }
 
-function groupsFor(q: string, sourceIds: string[], sort: SortKind): Grp[] {
-  return runSync(groupsWork(q, sourceIds, sort))
+function baseNow(): Base {
+  load()
+  loadMeta()
+  const hard = hardVersion()
+  if (base?.hard !== hard) base = runSync(baseWork(hard))
+  return base
 }
 
-/** The same search being built for the screen twice at once is built once. */
-const building = new Map<string, Promise<Grp[]>>()
-function groupsForAsync(q: string, sourceIds: string[], sort: SortKind): Promise<Grp[]> {
-  const k = `${catalogVersion}|${metaVersion}|${genreIndexVersion()}|${settingsVersion()}|${q}|${sourceIds.join(',')}|${sort}`
-  let p = building.get(k)
-  if (!p) {
-    p = runSliced(groupsWork(q, sourceIds, sort)).finally(() => building.delete(k))
-    building.set(k, p)
+function* baseWork(hard: string): Generator<void, Base, void> {
+  const at = Date.now()
+  const version = softVersion()
+  yield* genreLookupWork()
+  const hide = yield* blockedKeysWork()
+  const groups = yield* groupsWork(null, hide)
+  const byKey = new Map<string, Grp>()
+  let n = 0
+  for (const g of groups) {
+    if (++n % SLICE_EVERY === 0) yield
+    byKey.set(g.key, g)
   }
-  return p
+  return { hard, version, at, groups, byKey, hide }
 }
 
-/** search() for the screen: the same answer, but the app keeps responding while a new list is put together. */
-export async function searchAsync(
-  q: string,
-  sourceIds: string[],
-  sort: SortKind,
-  offset: number,
-  limit: number,
-  kind?: SeriesType,
-  genre?: string
-): Promise<SearchResult> {
-  const groups = await groupsForAsync(q, sourceIds, sort)
-  await runSliced(kindMemoWork(groups))
-  return pick(groups, kind, genre, offset, limit)
-}
-
-function* groupsWork(q: string, sourceIds: string[], sort: SortKind): Generator<void, Grp[], void> {
-  const sig = `${catalogVersion}|${metaVersion}|${genreIndexVersion()}|${settingsVersion()}|${q}|${sourceIds.join(',')}|${sort}`
-  const base = sig.slice(sig.indexOf('|') + 1)
-  searchedNow()
-  const saved = savedSearches.find(
-    (x) => x.sig === sig || (x.base === base && Date.now() - x.at < STALE_OK_MS)
-  )
-  if (saved) return saved.groups
+/** The titles of these sites (null = all of them), grouped, without the hidden ones. */
+function* groupsWork(only: Set<string> | null, hide: Set<string>): Generator<void, Grp[], void> {
   const s = load()
-  const tokens = norm(q).split(' ').filter(Boolean)
-  const only = sourceIds.length > 0 ? new Set(sourceIds) : null
   const map = new Map<string, Grp>()
-  for (const src of s.sources) {
+  for (const src of [...s.sources]) {
     if (only && !only.has(src.id)) continue
     if (isHiddenSite(src)) continue
     let n = 0
     for (const e of s.series[src.id] ?? []) {
       if (++n % SLICE_EVERY === 0) yield
       const key = titleKey(e)
-      if (!key) continue
-      if (tokens.length && !tokens.every((t) => key.includes(t))) continue
+      // adult content, Boys' Love and Girls' Love are left out of every list (search, Discover, suggestions, top lists)
+      if (!key || hide.has(key)) continue
       const g = map.get(key)
       if (!g) {
         const has = !isEmptyCover(e.cover)
@@ -1545,17 +1573,15 @@ function* groupsWork(q: string, sourceIds: string[], sort: SortKind): Generator<
       }
     }
   }
-  // adult content, Boys' Love and Girls' Love are left out of every list (search, Discover, suggestions, top lists)
-  const hide = yield* blockedKeysWork()
-  const groups = [...map.values()].filter((g) => !hide.has(g.key))
+  const groups = [...map.values()]
   // A site that is down gives its place to a healthy one, unless you pinned it. The choice is saved with the
-  // search, and thrown away when a source's status changes.
+  // list, and made again when a source's status changes.
   const pins = pinMap()
   let n = 0
   for (const g of groups) {
     if (++n % SLICE_EVERY === 0) yield
-    const members = [{ e: g.e, src: g.src }, ...(g.more ?? [])]
-    if (members.length < 2) continue
+    if (!g.more) continue
+    const members = [{ e: g.e, src: g.src }, ...g.more]
     const ids = orderSourceIds(
       members.map((m) => ({
         id: m.src.id,
@@ -1572,56 +1598,115 @@ function* groupsWork(q: string, sourceIds: string[], sort: SortKind): Generator<
     g.src = next[0].src
     g.more = next.slice(1)
   }
-  // In "site order" put titles that have a cover first (sitemap-only titles have none until they're filled in).
-  if (sort === 'site' && !tokens.length) {
-    // Several sites: their titles are mixed together (a fixed shuffle for this session, so pages stay stable),
-    // instead of one whole site after another. One site: that site's own order.
-    const mixed = s.sources.filter((x) => (!only || only.has(x.id)) && !isHiddenSite(x)).length > 1
-    const rank = new Map<Grp, number>()
-    if (mixed) for (const g of groups) rank.set(g, mixHash(g.key))
-    groups.sort(
-      (a, b) => Number(!!b.coverE) - Number(!!a.coverE) || (mixed ? rank.get(a)! - rank.get(b)! : 0)
-    )
-  }
-  if (sort === 'genre' && !tokens.length) {
-    // grouped by each title's main genre (the first its page lists), genres A-Z, titles without one last
-    const main = new Map<Grp, string>()
-    let ng = 0
-    for (const g of groups) {
-      if (++ng % SLICE_EVERY === 0) yield
-      main.set(g, genresOf(g)[0] ?? '\uffff')
-    }
-    groups.sort((a, b) => {
-      const ga = main.get(a)!
-      const gb = main.get(b)!
-      if (ga !== gb) return ga < gb ? -1 : 1
-      return Number(!!b.coverE) - Number(!!a.coverE) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
-    })
-    rememberSearch({ sig, base, at: Date.now(), groups })
-    return groups
-  }
-  if (sort !== 'site' || tokens.length) {
-    const first = tokens[0] ?? ''
-    const dir = sort === 'za' ? -1 : 1
-    // "On most sites": titles more of your sites carry come first (a fair sign of how popular a title is)
-    const places = (g: Grp): number => 1 + (g.more?.length ?? 0)
-    groups.sort((a, b) => {
-      if (first) {
-        const as = a.key.startsWith(first) ? 0 : 1
-        const bs = b.key.startsWith(first) ? 0 : 1
-        if (as !== bs) return as - bs
-      }
-      if (sort === 'sites') {
-        const d = places(b) - places(a)
-        if (d !== 0) return d
-        if (!!b.coverE !== !!a.coverE) return Number(!!b.coverE) - Number(!!a.coverE)
-      }
-      // (keys are plain a-z / 0-9 / space, so a direct comparison orders them the same way and is much faster)
-      return sort !== 'site' || first ? (a.key < b.key ? -dir : a.key > b.key ? dir : 0) : 0
-    })
-  }
-  rememberSearch({ sig, base, at: Date.now(), groups })
   return groups
+}
+
+// The last few lists, so turning pages and switching between sort orders costs nothing. Each holds only pointers, and
+// belongs to the base it was made from: they go when a new base takes its place.
+interface View {
+  base: Base
+  sig: string
+  groups: Grp[]
+}
+let views: View[] = []
+const KEEP_VIEWS = 4
+
+function* viewWork(
+  b: Base,
+  q: string,
+  sourceIds: string[],
+  sort: string
+): Generator<void, Grp[], void> {
+  const order = parseSort(sort)
+  const tokens = norm(q).split(' ').filter(Boolean)
+  const sig = [
+    tokens.join(' '),
+    sourceIds.join(','),
+    sortText(order),
+    order.by.includes('chapters') ? countsVersion() : ''
+  ].join('|')
+  const saved = views.find((v) => v.base === b && v.sig === sig)
+  if (saved) return saved.groups
+  let groups = sourceIds.length > 0 ? yield* groupsWork(new Set(sourceIds), b.hide) : b.groups
+  if (tokens.length > 0) {
+    const found: Grp[] = []
+    let n = 0
+    for (const g of groups) {
+      if (++n % SLICE_EVERY === 0) yield
+      if (tokens.every((t) => g.key.includes(t))) found.push(g)
+    }
+    groups = found
+  }
+  groups = yield* orderWork(groups, order, tokens[0] ?? '', sourceIds)
+  views = [
+    { base: b, sig, groups },
+    ...views.filter((v) => v.base === b && v.sig !== sig)
+  ].slice(0, KEEP_VIEWS)
+  return groups
+}
+
+/** Sorted the way that was asked for. `first` is the first word searched for: titles starting with it come first. */
+function* orderWork(
+  groups: Grp[],
+  { by, end }: SortOrder,
+  first: string,
+  sourceIds: string[]
+): Generator<void, Grp[], void> {
+  const num = new Map<Grp, number>() // each title's chapters, or its place in the mix
+  const main = new Map<Grp, string>() // its main genre (the first its page lists); titles without one come last
+  const byChapters = by.includes('chapters')
+  const byGenre = by.includes('genre')
+  if (byChapters) loadSeriesCache() // (the saved chapter lists count too)
+  // In "site order" several sites' titles are mixed together (a shuffle that changes once a day, so pages stay stable),
+  // instead of one whole site after another. One site: that site's own order.
+  const plain = by.length === 0 && end === 'site' && !first
+  const mixed =
+    plain &&
+    load().sources.filter(
+      (x) => (sourceIds.length === 0 || sourceIds.includes(x.id)) && !isHiddenSite(x)
+    ).length > 1
+  if (byChapters || byGenre || mixed) {
+    const m = loadMeta()
+    let n = 0
+    for (const g of groups) {
+      if (++n % SLICE_EVERY === 0) yield
+      if (byChapters) num.set(g, Math.abs(chaptersOf(g)))
+      else if (mixed) num.set(g, mixHash(g.key))
+      if (byGenre) main.set(g, genresOf(g, m)[0] ?? '\uffff')
+    }
+  }
+  const cover = (a: Grp, b: Grp): number => Number(!!b.coverE) - Number(!!a.coverE)
+  // (keys are plain a-z / 0-9 / space, so a direct comparison orders them the same way and is much faster)
+  const name = (a: Grp, b: Grp): number => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
+  return yield* sortWork(groups, (a, b) => {
+    // (titles that have a cover come first: sitemap-only titles have none until they're filled in)
+    if (plain) return cover(a, b) || (mixed ? num.get(a)! - num.get(b)! : 0)
+    if (first) {
+      const d = Number(b.key.startsWith(first)) - Number(a.key.startsWith(first))
+      if (d !== 0) return d
+    }
+    for (const x of by) {
+      if (x === 'genre') {
+        const ga = main.get(a)!
+        const gb = main.get(b)!
+        if (ga !== gb) return ga < gb ? -1 : 1
+        continue
+      }
+      // "On most sites": titles more of your sites carry come first (a fair sign of how popular a title is).
+      // "Most chapters": the ones whose number isn't known yet come last.
+      const d =
+        x === 'sites' ? (b.more?.length ?? 0) - (a.more?.length ?? 0) : num.get(b)! - num.get(a)!
+      if (d !== 0) return d
+    }
+    if (end === 'za') return name(b, a)
+    return (end === 'site' && by.length > 0 ? cover(a, b) : 0) || name(a, b)
+  })
+}
+
+/** The most chapters any of the title's sites has (see titleCount). */
+function chaptersOf(g: Grp): number {
+  const own = savedCount(g.e.url)
+  return titleCount(g.more ? [own, ...g.more.map((m) => savedCount(m.e.url))] : [own])
 }
 
 // ---- type / genres / status of series, as their pages stated them (kept apart from the chapter-list cache) ----
@@ -1803,18 +1888,15 @@ function genresOf(g: Grp, m: Record<string, SeriesMeta> = loadMeta()): string[] 
 const voteMemo = new WeakMap<SeriesEntry, { info: EntryInfo; votes: Votes }>()
 const NOTHING = noVotes()
 const VOTE_KINDS = Object.keys(NOTHING) as (keyof Votes)[]
-let blockedMemo: { v: string; keys: Set<string> } | null = null
 function* blockedKeysWork(): Generator<void, Set<string>, void> {
   const m = loadMeta()
   const s = load()
-  const v = catalogVersion + ':' + metaVersion + ':' + genreIndexVersion()
-  if (blockedMemo?.v === v) return blockedMemo.keys
   const names = nameList()
   const keys = new Set<string>()
   // only titles some site says something about need counting
   const votes = new Map<string, Votes>()
   let n = 0
-  for (const src of s.sources) {
+  for (const src of [...s.sources]) {
     const careless = isCareless(src.baseUrl)
     for (const e of s.series[src.id] ?? []) {
       if (++n % SLICE_EVERY === 0) yield
@@ -1842,33 +1924,19 @@ function* blockedKeysWork(): Generator<void, Set<string>, void> {
     if (++n % SLICE_EVERY === 0) yield
     if (isBlocked(key, '', all, names)) keys.add(key)
   }
-  blockedMemo = { v, keys }
   return keys
 }
 
-const kindMemo = new WeakMap<
-  Grp[],
-  { v: string; kinds: (SeriesType | null)[]; genres: string[][] }
->()
-function* kindMemoWork(groups: Grp[]): Generator<
-  void,
-  { v: string; kinds: (SeriesType | null)[]; genres: string[][] },
-  void
-> {
-  const v = metaVersion + ':' + genreIndexVersion()
-  const have = kindMemo.get(groups)
-  if (have && have.v === v) return have
+/** Works out the type and genres of every title in a list (once per title: the sorted lists share them). */
+function* kindsWork(groups: Grp[]): Generator<void, void, void> {
   const m = loadMeta()
-  const kinds: (SeriesType | null)[] = new Array(groups.length)
-  const genres: string[][] = new Array(groups.length)
-  for (let i = 0; i < groups.length; i++) {
-    if (i % SLICE_EVERY === SLICE_EVERY - 1) yield
-    kinds[i] = kindOf(groups[i], m)
-    genres[i] = genresOf(groups[i], m)
+  let n = 0
+  for (const g of groups) {
+    if (++n % SLICE_EVERY === 0) yield
+    if (g.genres) continue
+    g.kind = kindOf(g, m)
+    g.genres = genresOf(g, m)
   }
-  const memo = { v, kinds, genres }
-  kindMemo.set(groups, memo)
-  return memo
 }
 
 /*
@@ -1884,51 +1952,62 @@ interface Filtered {
 }
 const filteredMemo = new WeakMap<Grp[], Map<string, Filtered>>()
 
-function pick(
-  groups: Grp[],
-  kind: SeriesType | undefined,
-  genre: string | undefined,
+function* searchWork(
+  b: Base,
+  q: string,
+  sourceIds: string[],
+  sort: string,
   offset: number,
-  limit: number
-): SearchResult {
-  const f = filtered(groups, kind, genre)
+  limit: number,
+  kind?: SeriesType,
+  genre?: string
+): Generator<void, SearchResult, void> {
+  const groups = yield* viewWork(b, q, sourceIds, sort)
+  const f = yield* filterWork(groups, kind, genre)
+  const byChapters = parseSort(sort).by.includes('chapters')
   return {
     total: f.keep.length,
-    hits: f.keep.slice(offset, offset + limit).map(toHit),
+    hits: f.keep
+      .slice(offset, offset + limit)
+      .map((g) => (byChapters ? { ...toHit(g), chapters: chaptersOf(g) } : toHit(g))),
     counts: f.counts,
     genres: f.genres,
     noGenre: f.noGenre
   }
 }
 
-function filtered(groups: Grp[], kind: SeriesType | undefined, genre: string | undefined): Filtered {
+function* filterWork(
+  groups: Grp[],
+  kind: SeriesType | undefined,
+  genre: string | undefined
+): Generator<void, Filtered, void> {
   let byFilter = filteredMemo.get(groups)
   if (!byFilter) filteredMemo.set(groups, (byFilter = new Map()))
   const fk = (kind ?? '') + '|' + (genre ?? '')
   const hit = byFilter.get(fk)
   if (hit) return hit
-  const memo = runSync(kindMemoWork(groups))
+  yield* kindsWork(groups)
   // '__none__' = the titles whose genres aren't known yet (open one and its genres load)
   const none = genre === '__none__'
   const g = genre && !none ? canonGenres([genre])[0] : undefined
   let noGenre = 0
   // type counts follow the chosen genre, genre counts follow the chosen type
   const counts = { manga: 0, manhwa: 0, manhua: 0 }
-  const kindOk = (k: SeriesType | null): boolean => !kind || k === kind
   const byGenre = new Map<string, number>()
   const keep: Grp[] = []
-  for (let i = 0; i < groups.length; i++) {
-    const k = memo.kinds[i]
-    const gs = memo.genres[i]
+  let n = 0
+  for (const x of groups) {
+    if (++n % SLICE_EVERY === 0) yield
+    const gs = x.genres ?? NO_GENRES
     const genreOk = none ? gs.length === 0 : !g || gs.includes(g)
-    if (kindOk(k) && gs.length === 0) noGenre++
-    if (k && genreOk) counts[k]++
-    const kOk = kindOk(k)
-    if (kOk) for (const x of gs) byGenre.set(x, (byGenre.get(x) ?? 0) + 1)
-    if (genreOk && kOk) keep.push(groups[i])
+    const kindOk = !kind || x.kind === kind
+    if (kindOk && gs.length === 0) noGenre++
+    if (x.kind && genreOk) counts[x.kind]++
+    if (kindOk) for (const name of gs) byGenre.set(name, (byGenre.get(name) ?? 0) + 1)
+    if (genreOk && kindOk) keep.push(x)
   }
   const genres = [...byGenre.entries()]
-    .filter(([name, n]) => n > 0 && !isHiddenGenre(name))
+    .filter(([name, count]) => count > 0 && !isHiddenGenre(name))
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, 80)
     .map(([name, count]) => ({ name, count }))
@@ -2583,6 +2662,9 @@ function loadSeriesCache(): Record<string, SeriesCacheEntry> {
     if (seriesTimer) clearTimeout(seriesTimer)
     seriesTimer = setTimeout(saveSeriesCacheBg, 1500)
   }
+  // (lists saved by versions that didn't note how many chapters there are)
+  for (const [k, row] of Object.entries(seriesCache))
+    if (k !== '__v' && row?.detail?.chapters) noteChapters({ ...row.detail, url: k })
   return seriesCache
 }
 
@@ -2686,8 +2768,14 @@ export async function openSeries(
   return withMeta(mergeNewest(url, newest) ?? saved.detail)
 }
 
+/** How many chapters a list has (not from one that looks cut short). */
+function noteChapters(d: SeriesDetail): void {
+  if (!d.incomplete) rememberCounts([{ url: d.url, chapters: d.chapters.length }], false)
+}
+
 function cacheSeries(d: SeriesDetail): void {
   rememberMeta(d.url, d)
+  noteChapters(d)
   const c = loadSeriesCache()
   c[d.url] = { at: Date.now(), checkedAt: Date.now(), detail: d }
   const keys = Object.keys(c)
@@ -2718,6 +2806,15 @@ export function setSeriesPartialEmitter(fn: (d: SeriesDetail) => void): void {
 // joins that read instead of starting a second one.
 const seriesInflight = new Map<string, Promise<SeriesDetail>>()
 
+/** The full read of a series that is going on now, if there is one. */
+export const seriesReading = (url: string): Promise<SeriesDetail> | undefined =>
+  seriesInflight.get(url)
+
+/** Are this site's series pages read with plain requests (no hidden browser)? */
+export function readsPlainly(sourceId: string, url: string): boolean {
+  return !!getSource(sourceId)?.api || getMode(hostOf(url) + '|series') === 'static'
+}
+
 export function getSeries(
   sourceId: string,
   url: string,
@@ -2726,7 +2823,13 @@ export function getSeries(
   if (newestOnly) return getSeriesInner(sourceId, url, true)
   const running = seriesInflight.get(url)
   if (running) return running
-  const p = getSeriesInner(sourceId, url, false).finally(() => seriesInflight.delete(url))
+  const start = Date.now()
+  const p = getSeriesInner(sourceId, url, false)
+    .then((d) => {
+      if (d.chapters.length > 0) recordListSpeed(sourceId, Date.now() - start)
+      return d
+    })
+    .finally(() => seriesInflight.delete(url))
   seriesInflight.set(url, p)
   return p
 }
@@ -2801,11 +2904,15 @@ async function getSeriesInner(
   } else if (mode === 'static') {
     result = (await staticSeries(src, url, slug)) ?? (await browserSeries(src, url, slug))
   } else {
-    // First series opened on this site: do it both ways and see if plain HTTP finds the same chapters.
-    const [s, b] = await Promise.allSettled([
-      staticSeries(src, url, slug),
-      browserSeries(src, url, slug)
-    ])
+    // First series opened on this site: do it both ways and see if plain HTTP finds the same chapters. What plain
+    // HTTP finds shows straight away: the browser takes several seconds more.
+    const plain = staticSeries(src, url, slug)
+    plain
+      .then((d) => {
+        if (d && d.chapters.length > 0) partialEmitter({ ...d, url })
+      })
+      .catch(() => undefined)
+    const [s, b] = await Promise.allSettled([plain, browserSeries(src, url, slug)])
     const sv = s.status === 'fulfilled' ? s.value : null
     if (b.status === 'rejected') {
       if (!sv) throw b.reason

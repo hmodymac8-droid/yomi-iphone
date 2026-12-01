@@ -94,6 +94,7 @@ import {
   recordCheckOutcome,
   reportFailure,
   sourceState,
+  betterSite,
   listFallbackSites,
   seriesStart
 } from './fallback'
@@ -102,6 +103,8 @@ import { storyFor } from './story'
 import { loadMiniPlace, saveMiniPlace } from './miniPlace'
 import { startSourceProber } from './prober'
 import type { HealthStep } from '../preload/index.d'
+import { flushCounts } from './chapterCounts'
+import { keepBecause, keepGrid, keepTop, savedBecause, savedGrid, savedTop } from './home'
 import { grabChapterFast, prefetchChapter, setSourceSignal, settleVerifications } from './fastgrab'
 import { flushModes } from './hostmode'
 import { detectSource } from './sources'
@@ -810,10 +813,18 @@ app.whenReady().then(async () => {
   ipcMain.handle('recs-similar', (_e, title: string, seriesUrl?: string) =>
     similarTo(String(title ?? ''), seriesUrl ? String(seriesUrl) : undefined).catch(() => [])
   )
-  ipcMain.handle('recs-because', () => becauseYouRead(1).catch(() => []))
+  // (`saved`: what was shown last, at once; see home.ts)
+  ipcMain.handle('recs-because', (_e, saved?: boolean) =>
+    saved ? savedBecause() : becauseYouRead(1).then(keepBecause, savedBecause)
+  )
   ipcMain.handle('mal-info', (_e, title: string) => malInfo(String(title ?? '')).catch(() => null))
-  ipcMain.handle('mal-top', (_e, kind: string) =>
-    malTop(String(kind) as Parameters<typeof malTop>[0]).catch(() => [])
+  ipcMain.handle('mal-top', (_e, kind: string, saved?: boolean) =>
+    saved
+      ? savedTop(String(kind))
+      : malTop(String(kind) as Parameters<typeof malTop>[0]).then(
+          (rows) => keepTop(String(kind), rows),
+          () => savedTop(String(kind))
+        )
   )
   ipcMain.handle('fill-gaps', (_e, title: string, sourceId: string, chapters: SeriesDetail['chapters']) =>
     fillGaps(String(title ?? ''), String(sourceId ?? ''), Array.isArray(chapters) ? chapters : []).catch(
@@ -841,15 +852,23 @@ app.whenReady().then(async () => {
           : []
       )
   )
-  ipcMain.handle('series-start', (_e, title: string, entries: unknown) => {
-    const list = Array.isArray(entries)
+  const siteEntries = (
+    entries: unknown
+  ): { sourceId: string; sourceName: string; url: string }[] =>
+    Array.isArray(entries)
       ? entries.filter(
           (e): e is { sourceId: string; sourceName: string; url: string } =>
             !!e && typeof e.sourceId === 'string' && typeof e.url === 'string'
         )
       : []
-    return seriesStart(String(title ?? ''), list)
-  })
+  ipcMain.handle('series-start', (_e, title: string, entries: unknown, lang: string) =>
+    seriesStart(String(title ?? ''), siteEntries(entries), String(lang ?? ''))
+  )
+  ipcMain.handle('better-site', (_e, entries: unknown, url: string, lang: string) =>
+    isOffline()
+      ? null
+      : betterSite(siteEntries(entries), String(url ?? ''), String(lang ?? '')).catch(() => null)
+  )
   ipcMain.handle('site-health', () => allHealth())
   ipcMain.handle('site-check', async (_e, id: string) => {
     // one check per site at a time: a second click joins the first
@@ -897,18 +916,26 @@ app.whenReady().then(async () => {
     })
   ipcMain.handle('crawl', (_e, id: string) => void crawlSource(id, emit))
   ipcMain.handle('cancel-crawl', (_e, id: string) => cancelCrawl(id))
+  ipcMain.handle('search-saved', (_e, sourceIds: string[], sort: string) =>
+    savedGrid(sourceIds, sort)
+  )
   ipcMain.handle(
     'search',
-    (
+    async (
       _e,
       q: string,
       sourceIds: string[],
-      sort: 'site' | 'az' | 'za' | 'sites' | 'genre',
+      sort: string,
       offset: number,
       limit: number,
       kind?: 'manga' | 'manhwa' | 'manhua',
       genre?: string
-    ) => searchAsync(q, sourceIds, sort, offset, limit, kind, genre)
+    ) => {
+      const r = await searchAsync(q, sourceIds, sort, offset, limit, kind, genre)
+      // Discover's first page is kept for the next start (other searches ask for fewer titles)
+      if (!q && !offset && limit === 60 && !kind && !genre) keepGrid(sourceIds, sort, r)
+      return r
+    }
   )
   // Nothing the screens wait for may hang forever: give up with a clear message instead.
   const withTimeout = <T>(p: Promise<T>, ms: number, what: string): Promise<T> =>
@@ -956,7 +983,13 @@ app.whenReady().then(async () => {
   ipcMain.handle('get-series-cached', (_e, url: string) => getSeriesCached(url))
   ipcMain.handle(
     'prefetch-series',
-    (_e, sourceId: string, url: string) => void prefetchSeries(sourceId, url)
+    (_e, title: string, entries: unknown, lang: string) => {
+      // (from the site it would open from)
+      const list = siteEntries(entries)
+      const s = list.length > 0 ? seriesStart(String(title ?? ''), list, String(lang ?? '')) : null
+      const e = s?.entries.find((x) => x.url === s.start)
+      if (e) void prefetchSeries(e.sourceId, e.url)
+    }
   )
   setSeriesPartialEmitter((d) => {
     for (const w of BrowserWindow.getAllWindows()) w.webContents.send('series-partial', d)
@@ -2002,7 +2035,7 @@ app.whenReady().then(async () => {
       for (const c of cands) {
         const d = getSeriesCached(c.url)
         if (!d || d.chapters.length < 2) continue
-        const others = listFallbackSites(c.title, [c.id])
+        const others = await listFallbackSites(c.title, [c.id])
         if (others.length === 0) continue
         tried++
         const t0 = Date.now()
@@ -3206,15 +3239,6 @@ app.whenReady().then(async () => {
       }
     }
   }, 3000)
-  // Build the title index in the background while the app is idle, so the first search you type is quick.
-  setTimeout(() => {
-    try {
-      search('', [], 'site', 0, 1)
-    } catch {
-      /* it is only a warm-up */
-    }
-  }, 4000)
-
   // Sites added by an older version: look once for a sitemap, and for a better way to list the site than just
   // its home page (100 titles). If either turns up, start a scan that uses it.
   setTimeout(async () => {
@@ -3262,6 +3286,7 @@ function saveEverything(): void {
   flushSeriesCache()
   flushModes()
   flushHealth()
+  flushCounts()
   flushUpdates()
   flushAniList()
 }

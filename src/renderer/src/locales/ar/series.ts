@@ -15,8 +15,9 @@ export const AR_SERIES: Record<string, string> = {
   'opens from here first (your pick)': 'تُفتح من هنا أولًا (اختيارك)',
   '{s} s': '{s} ث',
   '{m} min {s} s': '{m} د {s} ث',
-  'Forget your pick: Yomi opens it from where you last read, else the fastest site':
-    'انسَ اختيارك: يفتحها Yomi من حيث قرأت آخر مرة، وإلا فمن أسرع موقع',
+  'Forget your pick: Yomi opens it from where you last read, else the best site in your language (chapters, then speed)':
+    'يلغي اختيارك: يفتح Yomi العمل من آخر موقع قرأته منه، وإذا ما قرأته، من أفضل موقع بلغتك (عدد الفصول، وبعدها السرعة)',
+  'Yomi chose {site}: {n} chapters, and fast to open.': 'اختار Yomi لك {site}: فيه {n} فصل ويفتح بسرعة.',
   'Let Yomi choose': 'دع Yomi يختار',
   '{site} is down. Showing {other} instead.': '{site} متوقف. نعرض {other} بدلًا منه.',
   "Can't reach the site, so this shows only the chapters saved on this PC.":

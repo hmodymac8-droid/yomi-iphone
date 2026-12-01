@@ -26,6 +26,8 @@ export interface FeedItem {
   cover: string
   type?: SeriesType
   genres: string[]
+  /** how many chapters it has, when the feed says so */
+  chapters?: number
   /** a novel (text, no pictures): not listed */
   novel?: boolean
 }
@@ -58,6 +60,7 @@ interface RawSeries {
   status?: Named | null
   genres?: Named[] | null
   poster?: { thumbnail?: string; medium?: string } | null
+  chapters_count?: number
 }
 
 function mapType(name: string): SeriesType | undefined {
@@ -99,6 +102,7 @@ export async function feedList(
       cover: poster(r.poster),
       type: r.type?.name ? mapType(r.type.name) : undefined,
       genres: canonGenres((r.genres ?? []).map((g) => g.name ?? '').filter(Boolean)),
+      chapters: r.chapters_count,
       novel: !!r.type?.name && /رواية|novel/i.test(r.type.name)
     }))
   return { items, total: j.count ?? items.length, hasNext: !!j.next }
@@ -206,7 +210,7 @@ export async function feedSeries(
   const id = /\/series\/(\d+)/.exec(url)?.[1]
   if (!id) throw new Error('This is not a series address of that site.')
   const [info, chapters] = await Promise.all([
-    getJson<RawSeries & { story?: string; alternative?: string | null; chapters_count?: number }>(
+    getJson<RawSeries & { story?: string; alternative?: string | null }>(
       get,
       def,
       `series/${id}/`

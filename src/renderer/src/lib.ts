@@ -1,4 +1,4 @@
-import { ago, num, t } from './i18n'
+import { currentLang, ago, num, t } from './i18n'
 
 /** Set by the web version (src/web/main.ts); the Windows app leaves it unset. */
 const webImage = (globalThis as { yomiWebImage?: (img: string, referer: string) => string }).yomiWebImage
@@ -143,4 +143,15 @@ export async function readerFor(
 export function shortSites(names: string[], max = 4): string {
   if (names.length <= max + 1) return names.join(' · ')
   return t('{sites} + {n} more', { sites: names.slice(0, max).join(' · '), n: num(names.length - max) })
+}
+
+/** The language to read in: the one chosen on Discover, else the app's own. */
+export const readingLang = (): string => {
+  try {
+    const v = localStorage.getItem('browse.lang')
+    if (v === 'ar' || v === 'en') return v
+  } catch {
+    /* not saved */
+  }
+  return currentLang()
 }

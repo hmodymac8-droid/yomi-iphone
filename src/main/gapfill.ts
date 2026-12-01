@@ -29,7 +29,7 @@ export async function fillGaps(
   const hit = recent.get(key)
   if (hit && Date.now() - hit.at < KEEP_MS) return hit.fills
 
-  const others = listFallbackSites(title, [sourceId])
+  const others = await listFallbackSites(title, [sourceId])
   if (others.length === 0) return []
   const holes = missingNumbers(chapters).length > 0
   const lists: { sourceId: string; name: string; chapters: SeriesDetail['chapters'] }[] = []

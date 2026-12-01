@@ -24,6 +24,8 @@ interface Entry {
   speedMs?: number
   /** How long your last chapter opens on this site took (ms, newest last). */
   opens?: number[]
+  /** How long reading a whole chapter list took there (ms, newest last). */
+  lists?: number[]
 }
 
 let data: Record<string, Entry> | null = null
@@ -162,12 +164,37 @@ export function recordOpenSpeed(id: string, ms: number): void {
   saveSoon()
 }
 
-/** The middle of the last chapter-open times (one slow open doesn't make a site slow). */
-export function openSpeedOf(id: string): number | undefined {
-  const list = load()[id]?.opens
+/** The middle of the last times (one slow open doesn't make a site slow). */
+function middle(list: number[] | undefined): number | undefined {
   if (!list || list.length === 0) return undefined
   const s = [...list].sort((a, b) => a - b)
   return s[Math.floor(s.length / 2)]
+}
+
+export function openSpeedOf(id: string): number | undefined {
+  return middle(load()[id]?.opens)
+}
+
+/** A whole chapter list was read on this site in `ms`. */
+export function recordListSpeed(id: string, ms: number): void {
+  const e = entry(id)
+  e.lists = [...(e.lists ?? []), Math.round(ms)].slice(-12)
+  saveSoon()
+}
+
+export function listSpeedOf(id: string): number | undefined {
+  return middle(load()[id]?.lists)
+}
+
+/**
+ * How long a chapter takes to open on a site, for choosing between sites: your own opens, else the last check's time
+ * for a chapter's pages, plus its time for a picture. (Not the whole check's time: that is another scale.)
+ */
+export function chapterSpeedOf(id: string): number | undefined {
+  const step = (name: string): number | undefined =>
+    load()[id]?.check?.steps.find((s) => s.name === name && s.status === 'ok')?.ms
+  const pages = openSpeedOf(id) ?? step('Chapter pages')
+  return pages === undefined ? undefined : pages + (step('Image') ?? 1000)
 }
 
 /** How fast a site is for you: its typical chapter open, else how long its last full re-check took. */

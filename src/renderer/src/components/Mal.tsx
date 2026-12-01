@@ -82,6 +82,18 @@ export function MalTopRow({
   const [rows, setRows] = useState<
     Partial<Record<MalTopKind, { hit: SearchHit; score: string; rank: number }[]>>
   >({})
+  // the list shown last time, while today's is worked out
+  const [saved, setSaved] = useState<typeof rows>({})
+  useEffect(() => {
+    let cancelled = false
+    void window.api
+      .malTop(kind, true)
+      .then((r) => !cancelled && r.length > 0 && setSaved((o) => ({ ...o, [kind]: r })))
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [kind])
   useEffect(() => {
     let cancelled = false
     if (rows[kind]) return
@@ -98,7 +110,7 @@ export function MalTopRow({
       cancelled = true
     }
   }, [kind, rows])
-  const list = rows[kind]
+  const list = rows[kind] ?? saved[kind]
   // one row that fits the window; "Show all" opens the whole list as a grid
   const [all, setAll] = useState(false)
   const [rowRef, cols] = useRowFit()

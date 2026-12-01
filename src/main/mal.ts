@@ -26,9 +26,13 @@ const WEEK = 7 * 24 * 60 * 60 * 1000
 const DAY = 24 * 60 * 60 * 1000
 const TOP_PAGES = 4
 
+interface TopRow {
+  at: number
+  items: { title: string; score: string; rank: number }[]
+}
 interface Cache {
   info: Record<string, { at: number; info: MalInfo | null }>
-  top: Record<string, { at: number; items: { title: string; score: string; rank: number }[] }>
+  top: Record<string, TopRow>
 }
 
 const file = (): string => join(app.getPath('userData'), 'mal-cache.json')
@@ -113,30 +117,42 @@ export async function malInfo(title: string): Promise<MalInfo | null> {
   }
 }
 
+/** Reads a top list from MyAnimeList: its first 200 (4 pages of 50); only some of them are on your sites. */
+const readingTop = new Map<MalTopKind, Promise<TopRow>>()
+function readTop(kind: MalTopKind): Promise<TopRow> {
+  let p = readingTop.get(kind)
+  if (!p) {
+    p = (async () => {
+      const items: TopRow['items'] = []
+      for (let from = 0; from < TOP_PAGES * 50; from += 50) {
+        const url = TOP_URL[kind] + (from ? '&limit=' + from : '')
+        const page = await polite(() => fetchHtml(url, 20000)).catch(() => null)
+        const got = page?.status === 200 ? parseTopPage(page.html) : []
+        if (got.length === 0) {
+          if (from === 0) throw new Error('MyAnimeList top list did not answer')
+          break // the rest of the list another day
+        }
+        items.push(...got.map((i) => ({ title: i.title, score: i.score, rank: i.rank })))
+      }
+      const row = { at: Date.now(), items }
+      load().top[kind + ':200'] = row
+      saveSoon()
+      return row
+    })().finally(() => readingTop.delete(kind))
+    readingTop.set(kind, p)
+  }
+  return p
+}
+
 /** A MyAnimeList top list, kept to the titles on your sites (best first), with their score and rank. */
 export async function malTop(
   kind: MalTopKind
 ): Promise<{ hit: SearchHit; score: string; rank: number }[]> {
   if (!malOn() || !TOP_URL[kind]) return []
-  // the first 200 of the list (4 pages of 50); only some of them are on your sites
-  const key = kind + ':200'
-  let row = load().top[key]
-  if (!row || Date.now() - row.at > DAY) {
-    const items: { title: string; score: string; rank: number }[] = []
-    for (let from = 0; from < TOP_PAGES * 50; from += 50) {
-      const url = TOP_URL[kind] + (from ? '&limit=' + from : '')
-      const page = await polite(() => fetchHtml(url, 20000)).catch(() => null)
-      const got = page?.status === 200 ? parseTopPage(page.html) : []
-      if (got.length === 0) {
-        if (from === 0) throw new Error('MyAnimeList top list did not answer')
-        break // the rest of the list another day
-      }
-      items.push(...got.map((i) => ({ title: i.title, score: i.score, rank: i.rank })))
-    }
-    row = { at: Date.now(), items }
-    load().top[key] = row
-    saveSoon()
-  }
+  let row = load().top[kind + ':200']
+  if (!row) row = await readTop(kind)
+  // an older list is used as it is, and the new one next time (reading it takes several seconds)
+  else if (Date.now() - row.at > DAY) readTop(kind).catch(() => undefined)
   const out: { hit: SearchHit; score: string; rank: number }[] = []
   const seen = new Set<string>()
   for (const i of row.items) {

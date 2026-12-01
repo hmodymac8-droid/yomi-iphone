@@ -8,7 +8,7 @@ import type {
   SourceInfo,
   UpdateStatus
 } from '../../../preload/index.d'
-import { IS_WEB, OpenChapter, OpenSeries, fallbackCover, coverSrc, shortSites } from '../lib'
+import { IS_WEB, OpenChapter, OpenSeries, fallbackCover, coverSrc, readingLang, shortSites } from '../lib'
 import { ago, isRtl, num, t } from '../i18n'
 import Featured from './Featured'
 import GenreProgress from './GenreProgress'
@@ -17,6 +17,7 @@ import { BecauseYouRead } from './Similar'
 import { useRowFit } from '../useRowFit'
 import { MalTopRow } from './Mal'
 import { notYetAdded } from '../siteDirectory'
+import { chooseSort, parseSort, sortText } from '../../../core/sortOrder'
 
 const PAGE = 60
 
@@ -95,10 +96,10 @@ export default function Browse({
       /* not critical */
     }
   }
-  const [sort, setSort] = useState<'site' | 'az' | 'za' | 'sites' | 'genre'>(() => {
+  // one or more orders, the most important first (see core/sortOrder.ts)
+  const [sort, setSort] = useState<string>(() => {
     try {
-      const v = localStorage.getItem('browse.sort')
-      return v === 'az' || v === 'za' || v === 'sites' || v === 'genre' ? v : 'site'
+      return sortText(parseSort(localStorage.getItem('browse.sort')))
     } catch {
       return 'site'
     }
@@ -177,7 +178,7 @@ export default function Browse({
   const hoverPrefetch = (h: SearchHit): void => {
     window.clearTimeout(hoverTimer.current)
     hoverTimer.current = window.setTimeout(() => {
-      void window.api.prefetchSeries(h.entries[0].sourceId, h.entries[0].url)
+      void window.api.prefetchSeries(h.title, h.entries, readingLang())
     }, 350)
   }
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -211,13 +212,39 @@ export default function Browse({
 
   // Yomi Library sites hidden in Settings are left out here (search leaves them out too)
   const refreshSources = useCallback(
-    async () => setSources((await window.api.listSources()).filter((s) => !s.hidden)),
+    async () => {
+      try {
+        setSources((await window.api.listSources()).filter((s) => !s.hidden))
+      } finally {
+        setSourcesKnown(true)
+      }
+    },
     []
   )
   const [deleting, setDeleting] = useState<SourceInfo | null>(null)
 
+  // a language or ticked sites were chosen: which sites that means is known once the site list has arrived (searching
+  // before that was work for nothing)
+  const [sourcesKnown, setSourcesKnown] = useState(false)
+  const canSearch = sourcesKnown || (!lang && !picked)
+  const answered = useRef(false)
+
   const runSearch = useCallback(async () => {
+    if (!canSearch) return
     const myGen = ++gen.current
+    const show = (r: Awaited<ReturnType<typeof window.api.search>>): void => {
+      setTotal(r.total)
+      setHits(r.hits)
+      setCounts(r.counts ?? null)
+      setGenreList(r.genres ?? [])
+      setNoGenre(r.noGenre ?? 0)
+    }
+    // just opened: the first page as it was last time, while today's is put together
+    if (!answered.current && !q && page === 0 && !kind && !genre)
+      void window.api
+        .searchSaved(sourceKey ? sourceKey.split(',') : [], sort)
+        .then((r) => r && !answered.current && myGen === gen.current && show(r))
+        .catch(() => undefined)
     let res: Awaited<ReturnType<typeof window.api.search>>
     try {
       res = await window.api.search(
@@ -233,16 +260,13 @@ export default function Browse({
       return // a failed search leaves the grid as it is; the next one tries again
     }
     if (myGen !== gen.current) return // replaced while we waited
+    answered.current = true
     setUnreachable(!!res.unreachable)
-    setTotal(res.total)
-    setHits(res.hits)
-    setCounts(res.counts ?? null)
-    setGenreList(res.genres ?? [])
-    setNoGenre(res.noGenre ?? 0)
+    show(res)
     // the list got shorter (a site was removed, a filter changed): don't sit on a page that no longer exists
     const last = Math.max(0, Math.ceil(res.total / PAGE) - 1)
     if (page > last) setPage(last)
-  }, [q, sourceKey, sort, page, kind, genre])
+  }, [canSearch, q, sourceKey, sort, page, kind, genre])
 
   // (on the web: tries again when the internet is back)
   useEffect(() => {
@@ -549,8 +573,14 @@ export default function Browse({
   }, [runSearch])
 
   // Live crawl progress: update counts and re-run the search (throttled) so the grid fills in.
+  const search = useRef(runSearch)
+  useEffect(() => {
+    search.current = runSearch
+  }, [runSearch])
   useEffect(() => {
     return window.api.onProgress((p) => {
+      // (the search below may still get the list from before the scan while a new one is made: look again after that)
+      if (p.done) window.setTimeout(() => activeRef.current && void search.current(), 8000)
       setProgress((prev) => ({ ...prev, [p.sourceId]: p }))
       const now = Date.now()
       if (!activeRef.current) {
@@ -627,6 +657,21 @@ export default function Browse({
   // Continue reading: one row that fits the window; "Show all" opens the rest (not remembered)
   const [recentAll, setRecentAll] = useState(false)
   const [recentRef, recentCols] = useRowFit()
+  const sortParts = sort.split('+')
+  const sortNames: Record<string, string> = {
+    site: sourceIds.length === 1 || sources.length === 1 ? t('Site order') : t('Mixed'),
+    chapters: t('Most chapters'),
+    sites: t('On most sites'),
+    genre: t('By genre'),
+    az: t('A – Z'),
+    za: t('Z – A')
+  }
+  // (the website's catalog doesn't know how many chapters titles have, and sorts by one thing)
+  const sortOptions = Object.keys(sortNames).filter((x) => !IS_WEB || x !== 'chapters')
+  const sortPlaces =
+    IS_WEB || ['site', 'az', 'za'].includes(sortParts[sortParts.length - 1])
+      ? sortParts
+      : [...sortParts, '']
   const ready = notYetAdded(sources) // Popular sites you haven't added yet
   // a few of each language at first, so the list stays small; "Show all" opens the rest (not remembered)
   const [dirAll, setDirAll] = useState(false)
@@ -1183,22 +1228,33 @@ export default function Browse({
                       </option>
                     ))}
                   </select>
-                  <select
-                    value={sort}
-                    onChange={(e) =>
-                      setSort(e.target.value as 'site' | 'az' | 'za' | 'sites' | 'genre')
-                    }
-                  >
-                    <option value="site">
-                      {sourceIds.length === 1 || sources.length === 1 ? t('Site order') : t('Mixed')}
-                    </option>
-                    <option value="sites">{t('On most sites')}</option>
-                    <option value="genre">{t('By genre')}</option>
-                    <option value="az">{t('A – Z')}</option>
-                    <option value="za">{t('Z – A')}</option>
-                  </select>
+                  {/* "Most chapters" then "On most sites"…: each choice offers another for the titles that are equal */}
+                  {sortPlaces.map((v, i) => (
+                    <select
+                      key={i}
+                      value={v}
+                      aria-label={i === 0 ? t('Sort by') : t('Then by')}
+                      onChange={(e) => setSort(chooseSort(sort, i, e.target.value))}
+                    >
+                      {i > 0 && <option value="">{v ? t('Nothing else') : t('then by…')}</option>}
+                      {sortOptions
+                        .filter((x) => i === 0 || (x !== 'site' && !sortParts.slice(0, i).includes(x)))
+                        .map((x) => (
+                          <option key={x} value={x}>
+                            {sortNames[x]}
+                          </option>
+                        ))}
+                    </select>
+                  ))}
                 </div>
               </div>
+              {sortParts.includes('chapters') && (
+                <div className="nogenre-note">
+                  {t(
+                    'Numbers with ≈ are the newest chapter on the sites’ lists. Titles whose number isn’t known yet come last; opening one counts its chapters.'
+                  )}
+                </div>
+              )}
               {genre === '__none__' && (
                 <div className="nogenre-note">
                   {t(
@@ -1240,7 +1296,17 @@ export default function Browse({
                       {h.title}
                     </div>
                     <div className="from" title={h.entries.map((e) => e.sourceName).join(' · ')}>
-                      {shortSites(h.entries.map((e) => e.sourceName))}
+                      {h.chapters ? (
+                        <>
+                          <b>
+                            {t(h.chapters < 0 ? '≈ {n} ch.' : '{n} ch.', {
+                              n: num(Math.abs(h.chapters))
+                            })}
+                          </b>
+                          {' · '}
+                        </>
+                      ) : null}
+                      <bdi>{shortSites(h.entries.map((e) => e.sourceName))}</bdi>
                     </div>
                   </button>
                 ))}

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import * as cheerio from 'cheerio'
 import { createDecipheriv, createHash } from 'crypto'
+import { chapterLabel } from './chapterCounts'
 
 // Parsers that work on raw HTML (no browser). They mirror what the in-page scripts do in catalog.ts / grabber.ts.
 
@@ -134,7 +135,7 @@ export function parseSeriesList(
   html: string,
   pageUrl: string,
   seriesRe: string
-): { url: string; title: string; cover: string }[] {
+): { url: string; title: string; cover: string; chapters?: number }[] {
   const $ = cheerio.load(html)
   const re = new RegExp(seriesRe)
   const hrefOf = (a: any): string => abs($(a).attr('href'), pageUrl).split('#')[0]
@@ -171,7 +172,73 @@ export function parseSeriesList(
     if (!cur.cover && img.length) cur.cover = imgUrl(img, pageUrl)
     map.set(href, cur)
   })
-  return [...map.values()].map(({ url, title, cover }) => ({ url, title, cover }))
+  const counts = chapterNumbers($, pageUrl, re)
+  return [...map.values()].map(({ url, title, cover }) => {
+    const chapters = counts.get(url)
+    return { url, title, cover, ...(chapters ? { chapters } : {}) }
+  })
+}
+
+/** The newest chapter's number next to each title of a list page (see chapterNumbers). */
+export function listChapterNumbers(
+  html: string,
+  pageUrl: string,
+  seriesRe: string
+): Map<string, number> {
+  return html ? chapterNumbers(cheerio.load(html), pageUrl, new RegExp(seriesRe)) : new Map()
+}
+
+/**
+ * Many list pages show a title's newest chapters in its card ("Chapter 120"). A card is the largest box that links to
+ * only one title, so a sidebar's chapters, or the next title's, never count. Only short texts that start like a
+ * chapter's name are read, one piece of text at a time: "Chapter 12" followed by "8 hours ago" is not chapter 128.
+ */
+function chapterNumbers(
+  $: cheerio.CheerioAPI,
+  pageUrl: string,
+  re: RegExp
+): Map<string, number> {
+  const out = new Map<string, number>()
+  // which title each box on the page belongs to (null = more than one)
+  const owner = new Map<any, string | null>()
+  const titles = new Set<string>()
+  $('a[href]').each((_, a) => {
+    const href = abs($(a).attr('href'), pageUrl).split('#')[0]
+    if (!href || !re.test(href)) return
+    titles.add(href)
+    for (let el: any = a; el; el = el.parent) {
+      const was = owner.get(el)
+      if (was === href || was === null) {
+        if (was === null) break
+        continue
+      }
+      owner.set(el, was === undefined ? href : null)
+    }
+  })
+  if (titles.size < 3) return out // not a list: one title's own page
+  const read = (el: any): void => {
+    let text = ''
+    const check = (): void => {
+      const n = chapterLabel(text)
+      text = ''
+      if (n === null) return
+      let up: any = el
+      while (up && !owner.has(up)) up = up.parent
+      const url = up ? owner.get(up) : null
+      if (url) out.set(url, Math.max(out.get(url) ?? 0, n))
+    }
+    for (const node of el.children ?? []) {
+      // (React splits one text with empty comments: "Chapter <!-- -->12")
+      if (node.type === 'text') text += node.data ?? ''
+      else if (node.type === 'tag') {
+        check()
+        read(node)
+      }
+    }
+    check()
+  }
+  read($.root()[0])
+  return out
 }
 
 /** Just the title and cover of a series page (used to fill in series that a sitemap listed by URL only). */

@@ -5,8 +5,8 @@ const isMini = process.argv.includes('--yomi-mini')
 
 // Custom APIs for renderer
 const api = {
-  prefetchSeries: (sourceId: string, url: string) =>
-    ipcRenderer.invoke('prefetch-series', sourceId, url),
+  prefetchSeries: (title: string, entries: unknown, lang: string) =>
+    ipcRenderer.invoke('prefetch-series', title, entries, lang),
   onSeriesPartial: (cb: (d: unknown) => void) => {
     const h = (_e: unknown, d: unknown): void => cb(d)
     ipcRenderer.on('series-partial', h)
@@ -100,7 +100,7 @@ const api = {
     return () => ipcRenderer.removeListener('mihon-progress', h)
   },
   recsSimilar: (title: string, seriesUrl?: string) => ipcRenderer.invoke('recs-similar', title, seriesUrl),
-  recsBecause: () => ipcRenderer.invoke('recs-because'),
+  recsBecause: (saved?: boolean) => ipcRenderer.invoke('recs-because', saved),
   malInfo: (title: string) => ipcRenderer.invoke('mal-info', title),
   watchStatus: () => ipcRenderer.invoke('watch-status'),
   watchRun: () => ipcRenderer.invoke('watch-run'),
@@ -109,7 +109,7 @@ const api = {
     ipcRenderer.on('watch-changed', h)
     return () => ipcRenderer.removeListener('watch-changed', h)
   },
-  malTop: (kind: string) => ipcRenderer.invoke('mal-top', kind),
+  malTop: (kind: string, saved?: boolean) => ipcRenderer.invoke('mal-top', kind, saved),
   fillGaps: (title: string, sourceId: string, chapters: unknown[]) =>
     ipcRenderer.invoke('fill-gaps', title, sourceId, chapters),
   pinSite: (title: string, sourceId: string) => ipcRenderer.invoke('pin-site', title, sourceId),
@@ -117,7 +117,10 @@ const api = {
   unpinSite: (title: string) => ipcRenderer.invoke('unpin-site', title),
   seriesStory: (title: string, url: string, sourceId: string, description: string, entries: unknown) =>
     ipcRenderer.invoke('series-story', title, url, sourceId, description, entries),
-  seriesStart: (title: string, entries: unknown) => ipcRenderer.invoke('series-start', title, entries),
+  seriesStart: (title: string, entries: unknown, lang: string) =>
+    ipcRenderer.invoke('series-start', title, entries, lang),
+  betterSite: (entries: unknown, url: string, lang: string) =>
+    ipcRenderer.invoke('better-site', entries, url, lang),
   listSources: () => ipcRenderer.invoke('list-sources'),
   clientLog: (m: string) => ipcRenderer.send('client-log', m),
   catalogDiagnose: () => ipcRenderer.invoke('catalog-diagnose') as Promise<string>,
@@ -160,6 +163,8 @@ const api = {
   },
   crawl: (id: string) => ipcRenderer.invoke('crawl', id),
   cancelCrawl: (id: string) => ipcRenderer.invoke('cancel-crawl', id),
+  searchSaved: (sourceIds: string[], sort: string) =>
+    ipcRenderer.invoke('search-saved', sourceIds, sort),
   search: (
     q: string,
     sourceIds: string[],

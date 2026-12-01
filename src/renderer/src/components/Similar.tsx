@@ -149,9 +149,18 @@ export function BecauseYouRead({
   const [rows, setRows] = useState<{ title: string; hits: SearchHit[] }[]>([])
   useEffect(() => {
     let cancelled = false
+    let fresh = false
+    // the rows shown last time first, while today's are worked out
+    void window.api
+      .recsBecause(true)
+      .then((r) => !cancelled && !fresh && setRows(r))
+      .catch(() => undefined)
     void window.api
       .recsBecause()
-      .then((r) => !cancelled && setRows(r))
+      .then((r) => {
+        fresh = true
+        if (!cancelled) setRows(r)
+      })
       .catch(() => undefined)
     return () => {
       cancelled = true

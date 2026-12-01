@@ -209,6 +209,7 @@ export const webApi = {
       crawling: false,
       hidden: false
     })),
+  searchSaved: async () => null,
   search: async (q, sourceIds, sort, offset, limit, kind, genre) => {
     try {
       const r = await rest<SearchResult>('rpc/web_search_titles', {
@@ -268,6 +269,7 @@ export const webApi = {
     }
     return p
   },
+  betterSite: async () => null,
   seriesStart: async (_title, entries) => ({ entries, start: entries[0]?.url ?? '', speeds: {} }),
   seriesStory: async (_t, _u, _s, description) => ({ text: description }),
   // (the app adds chapters other sites have that this one lacks; the web version shows the site's own list)

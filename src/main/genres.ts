@@ -12,6 +12,8 @@ import type { SourceDef } from '../preload/index.d'
 import { addCatalogEntries, catalogUrls, crawlSource, getSource, listSources } from './catalog'
 import { isOffline } from './downloads'
 import { isUnreadable, readJson, writeAtomicAsync } from './safefile'
+import { rememberCounts } from './chapterCounts'
+import { runSync } from '../core/slices'
 
 /*
  * Genres for every title, without opening every title: most sites have a page per genre ("/genre/action/") that
@@ -44,6 +46,8 @@ interface SiteIndex {
 let index: Record<string, SiteIndex> | null = null
 let version = 0
 let lookup: Map<string, { g?: string[]; t?: SeriesType }> | null = null
+/** The one being put together; forgotten when the index changes meanwhile. */
+let building: Map<string, { g?: string[]; t?: SeriesType }> | null = null
 let indexFile = ''
 const indexPath = (): string => (indexFile ||= join(app.getPath('userData'), 'genre-index.json'))
 
@@ -51,7 +55,7 @@ function loadIndex(): Record<string, SiteIndex> {
   if (index && !isUnreadable(indexPath())) return index
   const was = index
   index = readJson<Record<string, SiteIndex>>(indexPath(), index ? 1 : 8) ?? index ?? {}
-  if (index !== was) lookup = null
+  if (index !== was) lookup = building = null
   return index!
 }
 function saveIndex(): void {
@@ -89,25 +93,35 @@ export function genreIndexVersion(): number {
 }
 
 /** What the genre pages said about one series (by its address). */
-export function crawledMeta(url: string): { g?: string[]; t?: SeriesType } | undefined {
-  // read the index first: reading it for the first time resets the lookup, which must not happen half-way through
+/** Gets crawledMeta ready a little at a time, so the first title it is asked about doesn't hold the app. */
+export function* genreLookupWork(): Generator<void, void, void> {
   const all = loadIndex()
-  if (!lookup) {
-    lookup = new Map()
-    for (const site of Object.values(all)) {
-      for (const [k, nums] of Object.entries(site.map)) {
-        const cur = lookup.get(k) ?? {}
-        cur.g = [...new Set([...(cur.g ?? []), ...nums.map((n) => site.genres[n])])]
-        lookup.set(k, cur)
-      }
-      for (const [k, t] of Object.entries(site.types)) {
-        const cur = lookup.get(k) ?? {}
-        cur.t ??= t
-        lookup.set(k, cur)
-      }
+  if (lookup) return
+  const mine = new Map<string, { g?: string[]; t?: SeriesType }>()
+  building = mine
+  let n = 0
+  for (const site of Object.values(all)) {
+    for (const [k, nums] of Object.entries(site.map)) {
+      if (++n % 2000 === 0) yield
+      const cur = mine.get(k) ?? {}
+      cur.g = [...new Set([...(cur.g ?? []), ...nums.map((i) => site.genres[i])])]
+      mine.set(k, cur)
+    }
+    for (const [k, t] of Object.entries(site.types)) {
+      if (++n % 2000 === 0) yield
+      const cur = mine.get(k) ?? {}
+      cur.t ??= t
+      mine.set(k, cur)
     }
   }
-  return lookup.get(url)
+  if (building === mine && !lookup) lookup = mine
+}
+
+export function crawledMeta(url: string): { g?: string[]; t?: SeriesType } | undefined {
+  // read the index first: reading it for the first time resets the lookup, which must not happen half-way through
+  loadIndex()
+  if (!lookup) runSync(genreLookupWork())
+  return lookup?.get(url)
 }
 
 export function genreScanStatus(): Record<
@@ -443,7 +457,8 @@ async function crawlGenre(
     await sleep(pause)
   }
   const out: Crawled = { urls: new Map(), items: new Map(), pages: 0 }
-  const add = (items: { url: string; title: string; cover: string }[]): number => {
+  const add = (items: ReturnType<typeof parseSeriesList>): number => {
+    rememberCounts(items, true)
     let fresh = 0
     for (const it of items) {
       if (!out.urls.has(it.url)) fresh++
@@ -563,7 +578,7 @@ function saveSoonIndex(): void {
     saveIndex()
     if (Date.now() - lastBump > 60000) {
       lastBump = Date.now()
-      lookup = null
+      lookup = building = null
       version++
     }
   }, 45000)
@@ -572,7 +587,7 @@ function saveIndexNow(): void {
   if (saveTimer) clearTimeout(saveTimer)
   saveTimer = undefined
   saveIndex()
-  lookup = null
+  lookup = building = null
   version++
   lastBump = Date.now()
 }

@@ -4,7 +4,7 @@ import { seriesKey } from '../readerSettings'
 import { useEffect, useRef, useState } from 'react'
 import type { DownloadItem, DownloadRequest, FollowInfo, ProgressRecord, SeriesDetail, SiteSpeed } from '../../../preload/index.d'
 import { createShareLink, type ShareInfo } from '../shareCard'
-import { IS_WEB, OpenChapter, OpenSeries, chapterKey, chapterNumber as numberInTitle, fallbackCover, pageSrc, coverSrc } from '../lib'
+import { IS_WEB, OpenChapter, OpenSeries, chapterKey, chapterNumber as numberInTitle, fallbackCover, pageSrc, coverSrc, readingLang } from '../lib'
 import AniListLinkPanel from './AniListLink'
 import { SimilarRow } from './Similar'
 import { MalLine } from './Mal'
@@ -62,6 +62,9 @@ export default function Series({ series, onBack, onRead, onOpen, backLabel }: Pr
   const [story, setStory] = useState<{ key: string; text: string; from?: string } | null>(null)
   const forced = useRef(false)
   const switched = useRef(false)
+  // Yomi chose the site and may still move to a better one, until you click or scroll
+  const mayMove = useRef(false)
+  const hoverTimer = useRef<number | undefined>(undefined)
   const [seenTitle, setSeenTitle] = useState(series.title)
   if (seenTitle !== series.title) {
     setSeenTitle(series.title)
@@ -210,16 +213,20 @@ export default function Series({ series, onBack, onRead, onOpen, backLabel }: Pr
   useEffect(() => {
     forced.current = false
     switched.current = false
+    mayMove.current = false
     let cancel = false
-    // open from the site you picked, else the one you last read it on, else the fastest healthy one; a series from
-    // Following / Continue reading also gets the same title on your other sites
+    // open from the site you picked, else the one you last read it on, else the best one in your language (nearly all
+    // the chapters, then the fastest); a series from Following / Continue reading also gets the same title on your
+    // other sites
     window.api
       .seriesStart(
         series.title,
-        series.entries.map((e) => ({ sourceId: e.sourceId, sourceName: e.sourceName, url: e.url }))
+        series.entries.map((e) => ({ sourceId: e.sourceId, sourceName: e.sourceName, url: e.url })),
+        readingLang()
       )
       .then((r) => {
         if (cancel) return
+        mayMove.current = !!r.chosen
         if (r.entries.length > 0) {
           setEntries(r.entries)
           setEntryIdx(Math.max(0, r.entries.findIndex((e) => e.url === r.start)))
@@ -291,7 +298,28 @@ export default function Series({ series, onBack, onRead, onOpen, backLabel }: Pr
         setLoading(false)
         setRefreshing(true)
       })
-      const res = await window.api.getSeries(entry.sourceId, entry.url, mode)
+      const reading = window.api.getSeries(entry.sourceId, entry.url, mode)
+      if (mayMove.current && !offlineNow)
+        void window.api
+          .betterSite(
+            entries.map((e) => ({ sourceId: e.sourceId, sourceName: e.sourceName, url: e.url })),
+            entry.url,
+            readingLang()
+          )
+          .then((b) => {
+            const to = b ? entries.findIndex((e) => e.url === b.url) : -1
+            if (cancelled || !b || to < 0 || !mayMove.current) return
+            mayMove.current = false // (once)
+            setSwitchNote(
+              t('Yomi chose {site}: {n} chapters, and fast to open.', {
+                site: b.sourceName,
+                n: num(b.chapters)
+              })
+            )
+            setEntryIdx(to)
+          })
+          .catch(() => undefined)
+      const res = await reading
       if (cancelled) return
       gotFresh = true
       setRefreshing(false)
@@ -485,7 +513,16 @@ export default function Series({ series, onBack, onRead, onOpen, backLabel }: Pr
   }, [onBack])
 
   return (
-    <div className="series" ref={scrollBox} onScroll={(e) => setPinned(e.currentTarget.scrollTop > 280)}>
+    <div
+      className="series"
+      ref={scrollBox}
+      onPointerDown={() => (mayMove.current = false)}
+      onKeyDown={() => (mayMove.current = false)}
+      onScroll={(e) => {
+        if (e.currentTarget.scrollTop > 0) mayMove.current = false
+        setPinned(e.currentTarget.scrollTop > 280)
+      }}
+    >
       {/* once the header is scrolled away, a slim bar with Back stays at the top */}
       <div className="pinback-wrap">
         <div className={`pinback${pinned ? ' on' : ''}`} aria-hidden={!pinned}>
@@ -550,7 +587,7 @@ export default function Series({ series, onBack, onRead, onOpen, backLabel }: Pr
               {pinnedId && (
                 <button
                   className="prefbtn"
-                  title={t('Forget your pick: Yomi opens it from where you last read, else the fastest site')}
+                  title={t('Forget your pick: Yomi opens it from where you last read, else the best site in your language (chapters, then speed)')}
                   onClick={() => {
                     setPinnedId(undefined)
                     void window.api.unpinSite(series.title)
@@ -707,7 +744,20 @@ export default function Series({ series, onBack, onRead, onOpen, backLabel }: Pr
                 key={c.url}
                 className={`chapterwrap${readSet.has(c.url) ? ' read' : ''}${progress?.chapterUrl === c.url ? ' current' : ''}`}
               >
-                <button className="chapter" onClick={() => open(c)}>
+                <button
+                  className="chapter"
+                  onClick={() => open(c)}
+                  // resting the mouse on a chapter gets its page list ready, so it opens faster
+                  onMouseEnter={() => {
+                    window.clearTimeout(hoverTimer.current)
+                    if (!IS_WEB && !offline)
+                      hoverTimer.current = window.setTimeout(
+                        () => void window.api.prefetchChapter(c.url),
+                        300
+                      )
+                  }}
+                  onMouseLeave={() => window.clearTimeout(hoverTimer.current)}
+                >
                   {readSet.has(c.url) ? '✓ ' : ''}
                   {c.title}
                   {newKeys.has(chapterKey(c.title)) && !readSet.has(c.url) && <span className="newtag">{t('NEW')}</span>}

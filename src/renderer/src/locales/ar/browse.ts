@@ -81,6 +81,15 @@ export const AR_BROWSE: Record<string, string> = {
   Mixed: 'مختلط',
   'On most sites': 'في أكثر المواقع',
   'By genre': 'حسب التصنيف',
+  'Most chapters': 'الأكثر فصولًا',
+  'Sort by': 'الترتيب حسب',
+  'Then by': 'وبعدها حسب',
+  'then by…': 'وبعدها…',
+  'Nothing else': 'بدون ترتيب ثاني',
+  '≈ {n} ch.': '≈ {n} فصل',
+  '{n} ch.': '{n} فصل',
+  'Numbers with ≈ are the newest chapter on the sites’ lists. Titles whose number isn’t known yet come last; opening one counts its chapters.':
+    'الأرقام اللي معها ≈ هي رقم آخر فصل في قوائم المواقع. والعناوين اللي ما نعرف عدد فصولها تجي في الآخر، وإذا فتحت واحد منها ينحسب عدد فصوله.',
   'A – Z': 'أ – ي',
   'Z – A': 'ي – أ',
   "These titles' genres aren't known yet. Open one and its genres load straight away; the background scan fills in the rest site by site.":

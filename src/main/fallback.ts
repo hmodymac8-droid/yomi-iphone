@@ -1,9 +1,11 @@
-import { getSource, openSeries, search, seriesLinks, sourceDefs, sourceForHost, updateSource } from './catalog'
+import { findTitle, getSource, openSeries, readsPlainly, seriesLinks, seriesReading, sourceDefs, sourceForHost, updateSource } from './catalog'
 import { grabChapterFast } from './fastgrab'
-import { openSpeedOf, peekOutage, recordSpeed, speedOf, writeOutage } from './health'
+import { chapterSpeedOf, listSpeedOf, openSpeedOf, peekOutage, recordSpeed, speedOf, writeOutage } from './health'
 import { pinnedSite } from './pins'
 import type { SeriesStart, SiteSpeed } from '../preload/index.d'
 import { getProgress } from './progress'
+import { savedCount } from './chapterCounts'
+import { rankSites, shouldMove, type SiteChoice } from '../core/pickSite'
 import {
   applyFailure,
   applyRecovery,
@@ -11,7 +13,6 @@ import {
   classifyFailure,
   isBlockedSource,
   isOut,
-  normalizeTitle,
   noteCandidate,
   rankAlternatives,
   sameSiteHost,
@@ -141,10 +142,11 @@ export function sameLang(a: string, b: string): boolean {
  * Other sites that have this title, already ordered: your pin, then the one you read last, then the
  * fastest healthy site. Down sites and Comix (unless you pinned it) are left out. At most 5.
  */
-export function listFallbackSites(title: string, excludeIds: string[]): FallbackPick[] {
-  const want = normalizeTitle(title)
-  if (!want) return []
-  const found = search(title, [], 'az', 0, 8).hits.find((h) => normalizeTitle(h.title) === want)
+export async function listFallbackSites(
+  title: string,
+  excludeIds: string[]
+): Promise<FallbackPick[]> {
+  const found = await findTitle(title)
   if (!found) return []
   const pin = pinnedSite(title)
   const exclude = new Set(excludeIds)
@@ -185,15 +187,79 @@ export function siteSpeed(id: string): SiteSpeed {
   return { label, ms, lang: src?.lang }
 }
 
+type Entry = { sourceId: string; sourceName: string; url: string }
+
 /**
- * Which site a series page opens from: the site you picked for it, else the one you last read it on, else the
- * fastest healthy one (the same order a fallback uses). A series that comes in with one site (from Following or
+ * These sites, best first: nearly all the chapters, then the fastest (see core/pickSite.ts): how long the chapter list
+ * takes to read, and a chapter to open. Until a site's list has been timed, it is taken to be quick when its pages are
+ * read with plain requests, and slow when they need a hidden browser.
+ */
+const best = <T extends Entry>(list: readonly T[]): (T & SiteChoice)[] =>
+  rankSites(
+    list.map((e) => ({
+      ...e,
+      chapters: savedCount(e.url),
+      speedMs:
+        (chapterSpeedOf(e.sourceId) ?? 3000) +
+        (listSpeedOf(e.sourceId) ?? (readsPlainly(e.sourceId, e.url) ? 1500 : 10000))
+    }))
+  )
+
+/** The sites in the language you chose; when there is none, those in the language of the site it came from. */
+function inYourLanguage<T extends Entry>(list: T[], lang: string, from: string): T[] {
+  const yours = list.filter((e) => langOf(e.sourceId) === lang)
+  return yours.length > 0 ? yours : list.filter((e) => sameLang(from, e.sourceId))
+}
+
+const COMPARE_MS = 8000
+
+/**
+ * While a series opens from the site chosen for you: the one that turns out to be the best, when that is another one.
+ * Sites whose chapters aren't counted yet are asked for their list, three at most, only ones whose pages are read with
+ * a plain request (a hidden browser would slow down the page you are waiting for), and each title's only once.
+ */
+export async function betterSite(
+  given: Entry[],
+  currentUrl: string,
+  lang: string
+): Promise<(Entry & { chapters: number }) | null> {
+  const current = given.find((e) => e.url === currentUrl)
+  if (!current) return null
+  const ok = given.filter((e) => {
+    const src = getSource(e.sourceId)
+    return src && !isOut(src.availability) && !isBlockedSource(e.sourceId, src.baseUrl)
+  })
+  const list = inYourLanguage(ok, lang, current.sourceId)
+  if (list.every((e) => e.url === currentUrl)) return null
+  const unknown = best(list)
+    .filter((e) => e.url !== currentUrl && e.chapters <= 0 && readsPlainly(e.sourceId, e.url))
+    .slice(0, 3)
+  const wait = (p: Promise<unknown> | undefined): Promise<unknown> =>
+    Promise.race([
+      Promise.resolve(p).catch(() => undefined),
+      new Promise((r) => setTimeout(r, COMPARE_MS))
+    ])
+  await Promise.all([
+    wait(seriesReading(currentUrl)),
+    ...unknown.map((e) => wait(openSeries(e.sourceId, e.url)))
+  ])
+  const top = best(list)[0]
+  // (only for a list that was really counted: a rough number is no reason to move you)
+  if (!top || top.url === currentUrl || top.chapters <= 0) return null
+  // the list you already see stays, unless it is clearly shorter
+  return shouldMove(savedCount(currentUrl), top.chapters) ? top : null
+}
+
+/**
+ * Which site a series page opens from: the site you picked for it, else the one you last read it on, else the best
+ * one in your language (nearly all the chapters, then the fastest). A series that comes in with one site (from Following or
  * Continue reading) first picks up the same title on your other sites; with no pick and nothing read it stays on
  * the site it came from.
  */
 export function seriesStart(
   title: string,
-  given: { sourceId: string; sourceName: string; url: string }[]
+  given: Entry[],
+  lang = ''
 ): SeriesStart {
   let entries = given
   const single = given.length === 1
@@ -221,15 +287,19 @@ export function seriesStart(
   })
   const ranked = rankAlternatives(cands, cands.length)
   const readAny = cands.some((c) => c.lastReadAt > 0)
-  // with no pick and nothing read, the fastest site in the language of the site it came from
   const lastRead = ranked.find((r) => (getProgress(r.url)?.updatedAt ?? 0) > 0)
-  const sameAsCame = ranked.find((r) => sameLang(given[0].sourceId, r.sourceId))
-  let start = pinned?.url ?? lastRead?.url ?? sameAsCame?.url ?? ranked[0]?.url ?? entries[0].url
+  const yours = best(inYourLanguage(ranked, lang, given[0].sourceId))
+  let start = pinned?.url ?? lastRead?.url ?? yours[0]?.url ?? ranked[0]?.url ?? entries[0].url
   if (single && !pinned && !readAny) start = given[0].url
+  const chosen = !single && !pinned && !readAny
   // the sites are listed best first; ones left out of the ranking (down, Comix) go last
-  const order = [...ranked.map((r) => r.url), ...entries.map((e) => e.url)]
+  const order = [
+    ...(chosen ? yours.map((r) => r.url) : []),
+    ...ranked.map((r) => r.url),
+    ...entries.map((e) => e.url)
+  ]
   const sorted = [...entries].sort((a, b) => order.indexOf(a.url) - order.indexOf(b.url))
-  return { entries: sorted, start, pinned: pinned?.sourceId, speeds }
+  return { entries: sorted, start, pinned: pinned?.sourceId, speeds, chosen }
 }
 
 /**
@@ -243,7 +313,7 @@ export async function pagesFromFallback(item: {
 }): Promise<{ pages: string[]; referer: string; notice: string } | null> {
   if (chapterNumber(item.chapterTitle) === null) return null
   const num = chapterNumber(item.chapterTitle)
-  const sites = listFallbackSites(item.seriesTitle, [item.sourceId])
+  const sites = await listFallbackSites(item.seriesTitle, [item.sourceId])
   const here = getSource(item.sourceId)?.name ?? item.sourceId
   for (const site of sites) {
     let chapters: { title: string; url: string; alts?: string[] }[]

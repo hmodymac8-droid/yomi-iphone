@@ -231,7 +231,7 @@ select { cursor: pointer; }
 .updbar { display: flex; align-items: center; gap: 12px; color: var(--muted-foreground); font-size: 12px; margin: 2px auto 10px; flex-wrap: wrap; }
 .updbar .auto, .shelftools .auto, .pager .auto { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 32px 16px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 32px 16px; align-items: start; }
 .card {
   background: transparent; border: 0; padding: 0; text-align: start; color: var(--foreground); position: relative;
   transition: transform 0.3s ease;
