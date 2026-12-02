@@ -12,7 +12,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-000000?style=flat-square&logo=windows&logoColor=white" alt="Windows 10 and 11">
   <img src="https://img.shields.io/badge/x64%20%2B%20ARM-one%20installer-dcbc33?style=flat-square" alt="x64 and ARM">
-  <img src="https://img.shields.io/badge/version-1.8.0-dcbc33?style=flat-square" alt="Version 1.8.0">
+  <img src="https://img.shields.io/badge/version-1.9.0-dcbc33?style=flat-square" alt="Version 1.9.0">
 </p>
 
 <p align="center">
@@ -54,7 +54,7 @@ Tested end to end (title list, chapters, pages and images). Copy an address, pas
 ## What it does
 
 - **Add any site.** Paste its address and every title joins one big catalog.
-- **Search everything at once**, filter by type and genre, sort how you like.
+- **Search everything at once**, filter by type and genre, sort how you like (most chapters, most sites and more).
 - **English or Arabic**: one click shows only English sites or only Arabic sites.
 - **Read without ads** in Yomi's own reader.
 - **Follow series** and see new chapters as they come out.
@@ -123,7 +123,7 @@ npm run build:win  # make the installer in dist/
 ### ماذا يفعل
 
 - **أضف أي موقع**: الصق رابطه وتنضم كل أعماله إلى مكتبة واحدة.
-- **ابحث في كل المواقع معاً**، وصفِّ حسب النوع والتصنيف، ورتّب كما تحب.
+- **ابحث في كل المواقع معاً**، وصفِّ حسب النوع والتصنيف، ورتّب كما تحب (الأكثر فصولًا، والأكثر مواقع، وغيرها).
 - **عربي أو إنجليزي**: بضغطة واحدة تعرض المواقع العربية فقط أو الإنجليزية فقط.
 - **اقرأ بدون إعلانات** في قارئ يومي الخاص.
 - **تابع الأعمال** واعرف الفصول الجديدة فور صدورها.
