@@ -48,6 +48,8 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          # (shown in Settings, and the IPA's name: Yomi-v<n>.ipa)
+          VITE_PHONE_BUILD: ${{ github.run_number }}
 
       - name: Copy web app into the iOS project
         run: npx cap sync ios
@@ -90,15 +92,16 @@ jobs:
           test "$SHORT" = "${{ steps.version.outputs.marketing }}" || { echo "Unexpected version $SHORT" >&2; exit 1; }
           test -f "$APP/public/index.html" || { echo "public/index.html missing from App.app" >&2; exit 1; }
           echo "Yomi $SHORT ($BUILD)"
-          rm -rf Payload Yomi.ipa
+          IPA="Yomi-v${{ steps.version.outputs.build }}.ipa"
+          rm -rf Payload Yomi-v*.ipa
           mkdir Payload
           cp -R "$APP" Payload/
-          zip -qry Yomi.ipa Payload
-          ls -lh Yomi.ipa
+          zip -qry "$IPA" Payload
+          ls -lh "$IPA"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Yomi-${{ steps.version.outputs.marketing }}-${{ steps.version.outputs.build }}
-          path: Yomi.ipa
+          name: Yomi-v${{ steps.version.outputs.build }}
+          path: Yomi-v*.ipa
           retention-days: 30
           if-no-files-found: error

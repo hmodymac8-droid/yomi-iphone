@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import ZoomLens from './ZoomLens'
-import { OpenChapter, OpenSeries, chapterNumber, localPage, pageSrc } from '../lib'
+import { IS_PHONE, OpenChapter, OpenSeries, chapterNumber, localPage, pageSrc } from '../lib'
 import { Icon } from './Icon'
 import { ThemeToggle } from './ThemeToggle'
 import { TranslationButton, TranslationMenu, TranslationNote } from './TranslationControls'
@@ -26,7 +26,10 @@ import {
 
 // Page width control: 480 to 1100 px in steps of 80 (Ctrl + wheel and the + / - keys use the same steps).
 /** A touch screen (a phone or tablet): no mouse to bring the bar back, so a tap or scrolling up does. */
-const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+const TOUCH =
+  IS_PHONE ||
+  (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ||
+  (typeof window !== 'undefined' && 'ontouchstart' in window)
 
 const WMIN = 480
 const WMAX = 1100
@@ -362,26 +365,80 @@ export default function Reader({
   const barHover = useRef(false)
   const hideTimer = useRef<number | undefined>(undefined)
   const lastTop = useRef(0)
-  const upFrom = useRef(0) // (touch: how far down you had scrolled before scrolling back up)
   const showBar = (): void => {
     setBarVisible(true)
-    if (compact) return
     window.clearTimeout(hideTimer.current)
-    hideTimer.current = window.setTimeout(
-      () => {
-        if (!barHover.current) setBarVisible(false)
-      },
-      TOUCH ? 4000 : 2200
-    )
+    if (compact || TOUCH) return // (on a phone it stays until you scroll down or tap)
+    hideTimer.current = window.setTimeout(() => {
+      if (!barHover.current) setBarVisible(false)
+    }, 2200)
   }
-  /** Touch: a tap on the page shows the bar, or hides it if it is showing. */
-  const tapBar = (e: React.MouseEvent<HTMLElement>): void => {
-    if (!TOUCH || (e.target as HTMLElement).closest('button, a, input')) return
-    if (barVisible) {
-      window.clearTimeout(hideTimer.current)
-      setBarVisible(false)
-    } else showBar()
-  }
+  // Touch screens (the iPhone): scrolling down hides the bar, scrolling up brings it back, and a tap on the page shows
+  // or hides it. Read from the finger itself and from any scrolling on the page, so it works however the phone scrolls.
+  useEffect(() => {
+    const el = root.current
+    if (!TOUCH || !el) return
+    let start: { x: number; y: number; t: number; y0: number } | null = null
+    let deepest = 0 // where scrolling down last stopped
+    let last = 0
+    const onScroll = (e: Event): void => {
+      const t = e.target
+      // (only the pages' own scrolling, or the whole page's: not a menu or any other box inside)
+      if (t instanceof HTMLElement && !t.classList.contains('reader') && t !== document.scrollingElement) return
+      const y = t instanceof HTMLElement ? t.scrollTop : (document.scrollingElement?.scrollTop ?? 0)
+      if (y > last) {
+        // going down: the bar goes away
+        if (y > last + 4) {
+          window.clearTimeout(hideTimer.current)
+          setBarVisible(false)
+        }
+        deepest = y
+      } else if (y < last && (deepest - y > 40 || y < 30)) setBarVisible(true) // going up a little: it comes back
+      last = y
+    }
+    const onStart = (e: TouchEvent): void => {
+      const p = e.touches[0]
+      if (!p || e.touches.length > 1) {
+        start = null
+        return
+      }
+      start = { x: p.clientX, y: p.clientY, t: Date.now(), y0: p.clientY }
+    }
+    const onMove = (e: TouchEvent): void => {
+      const p = e.touches[0]
+      if (!start || !p) return
+      // the finger itself: pulling the page down (scrolling up) by a bit shows the bar, pushing it up hides it
+      const dy = p.clientY - start.y0
+      if (dy > 50) {
+        setBarVisible(true)
+        start.y0 = p.clientY
+      } else if (dy < -30) {
+        window.clearTimeout(hideTimer.current)
+        setBarVisible(false)
+        start.y0 = p.clientY
+      }
+    }
+    const onEnd = (e: TouchEvent): void => {
+      const p = e.changedTouches[0]
+      const s0 = start
+      start = null
+      if (!s0 || !p) return
+      if (Math.abs(p.clientX - s0.x) > 12 || Math.abs(p.clientY - s0.y) > 12 || Date.now() - s0.t > 400) return
+      const target = e.target as HTMLElement | null
+      if (target?.closest?.('button, a, input, select, textarea, .bar, .rmenu, .autoctl')) return
+      setBarVisible((v) => !v) // a tap
+    }
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    el.addEventListener('touchstart', onStart, { passive: true })
+    el.addEventListener('touchmove', onMove, { passive: true })
+    el.addEventListener('touchend', onEnd, { passive: true })
+    return () => {
+      document.removeEventListener('scroll', onScroll, { capture: true })
+      el.removeEventListener('touchstart', onStart)
+      el.removeEventListener('touchmove', onMove)
+      el.removeEventListener('touchend', onEnd)
+    }
+  }, [])
   // Reading time for your stats: counted while the reader is on screen and you used it in the last 90 s
   // (scrolling, the mouse, a key) or auto-scroll is running. Reported every 30 s.
   const autoRunRef = useRef(false)
@@ -825,11 +882,6 @@ export default function Reader({
         window.clearTimeout(hideTimer.current)
         setBarVisible(false)
       }
-      if (el.scrollTop > upFrom.current) upFrom.current = el.scrollTop
-      else if (TOUCH && el.scrollTop < upFrom.current - 60) {
-        upFrom.current = el.scrollTop
-        showBar()
-      }
       lastTop.current = el.scrollTop
     }
     if (!el || restoring.current || mode !== 'webtoon' || pages.length === 0) return
@@ -1052,8 +1104,7 @@ export default function Reader({
     const leftIsNext = dir === 'rtl'
     if (x < 0.33) (leftIsNext ? nextPage : prevPage)()
     else if (x > 0.67) (leftIsNext ? prevPage : nextPage)()
-    else if (TOUCH)
-      tapBar(e) // (the middle of the page shows the bar on a phone)
+    else if (TOUCH) return // (a tap in the middle shows the bar on a phone: see the touch handling above)
     else nextPage()
   }
 
@@ -1596,7 +1647,6 @@ export default function Reader({
           className={`reader bg-${bg}`}
           ref={scroller}
           onScroll={onScroll}
-          onClick={mode === 'webtoon' ? tapBar : undefined}
           onWheel={onWheel}
           style={{ '--pagefilter': pageFilter } as React.CSSProperties}
         >

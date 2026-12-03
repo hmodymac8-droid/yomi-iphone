@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { currentLang, num, setLang, t } from '../i18n'
-import { IS_WEB } from '../lib'
+import { IS_PHONE, IS_WEB } from '../lib'
 import { AccountDialog, AccountSetting } from './Account'
 import { InstallSetting } from './Install'
 import { TranslationSetting } from './TranslationSettings'
@@ -74,6 +74,11 @@ export default function Settings(): React.JSX.Element {
       <AccountSetting onOpen={() => setAccountOpen(true)} />
       {accountOpen && <AccountDialog onClose={() => setAccountOpen(false)} />}
       <InstallSetting />
+      {IS_PHONE && import.meta.env.VITE_PHONE_BUILD && (
+        <p className="sub" style={{ margin: '4px 8px 16px' }}>
+          {t('Yomi for iPhone · version {n}', { n: String(import.meta.env.VITE_PHONE_BUILD) })}
+        </p>
+      )}
 
       {/* the rest are Windows app settings */}
       {!IS_WEB && (

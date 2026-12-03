@@ -94,5 +94,6 @@ export const AR_SETTINGS: Record<string, string> = {
   'Yomi {version} is downloaded and ready to install.': 'نُزّل Yomi {version} وهو جاهز للتثبيت.',
   "Couldn't check for updates: {error}": 'تعذّر التحقق من التحديثات: {error}',
   'Updates are only checked in the installed app.': 'يُتحقَّق من التحديثات في التطبيق المثبّت فقط.',
-  'Check for updates': 'التحقق من التحديثات'
+  'Check for updates': 'التحقق من التحديثات',
+  'Yomi for iPhone · version {n}': 'يومي للآيفون · الإصدار {n}'
 }
