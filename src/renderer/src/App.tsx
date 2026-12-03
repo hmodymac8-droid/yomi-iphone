@@ -16,7 +16,7 @@ import type { MiniSession, SiteHealth, SourceInfo, UpdateStatus } from '../../pr
 import logo from './assets/yomi-logo.png'
 import { Icon } from './components/Icon'
 import { ThemeToggle } from './components/ThemeToggle'
-import { AccountButton, AccountDialog } from './components/Account'
+import { AccountButton, AccountDialog, AccountNudge } from './components/Account'
 import { ago, num, t } from './i18n'
 
 type View =
@@ -464,6 +464,7 @@ function AppInner({ mini }: { mini: boolean }): React.JSX.Element {
           <ThemeToggle />
         </header>
       )}
+      {IS_PHONE && !reading && <AccountNudge onSignIn={() => setAccountOpen(true)} />}
       <div className="main">
         {/* Browse stays mounted (hidden) so scroll position, search and results survive opening a series. */}
         <div className="pane" style={{ display: onBrowse ? 'flex' : 'none' }}>

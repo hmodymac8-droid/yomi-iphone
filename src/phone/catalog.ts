@@ -354,6 +354,17 @@ export function scanSoon(only?: string, fresh = false): void {
   }
   loop ??= (async () => {
     try {
+      // sites an update of the app reads differently now (sites.ts): their old title lists go, and are collected again
+      phoneSites() // (applies the update first, if it hasn't been yet)
+      const redo = store.read<string[]>('phoneRescan', [])
+      if (redo.length > 0) {
+        for (const id of redo) {
+          await forgetSite(id)
+          stopped.delete(id)
+          pending.add(id)
+        }
+        store.remove('phoneRescan')
+      }
       for (;;) {
         if (!awake()) return
         const sites = phoneSites()

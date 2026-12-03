@@ -67,6 +67,27 @@ export function AccountButton({ onClick }: { onClick: () => void }): React.JSX.E
   )
 }
 
+/**
+ * On the iPhone, a small note at the top while browsing (never while reading): without an account, what you follow and
+ * read is kept only on this phone, so it is lost with the app. Hidden until the app is opened again.
+ */
+export function AccountNudge({ onSignIn }: { onSignIn: () => void }): React.JSX.Element | null {
+  const s = useAccount()
+  const [hidden, setHidden] = useState(false)
+  if (!s || s.name || hidden) return null
+  return (
+    <div className="acctnudge" role="status">
+      <span>{t('Sign in, or your progress and follows are lost if the app is removed.')}</span>
+      <button className="primary" onClick={onSignIn}>
+        {t('Sign in')}
+      </button>
+      <button className="iconbtn" onClick={() => setHidden(true)} aria-label={t('Close')} title={t('Close')}>
+        <Icon name="x" />
+      </button>
+    </div>
+  )
+}
+
 /** The account's place in Settings. */
 export function AccountSetting({ onOpen }: { onOpen: () => void }): React.JSX.Element | null {
   const s = useAccount()

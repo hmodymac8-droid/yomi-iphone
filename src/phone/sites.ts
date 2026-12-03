@@ -42,6 +42,8 @@ const PRESETS = presetList as SiteDef[]
 const STARTERS = new Set([
   '3asq.online',
   'fastestmanga.com',
+  'azorafly.com',
+  'lavascans.com',
   'asurascans.com',
   'tcbonepiecechapters.com',
   'manhuaplus.org',
@@ -104,12 +106,40 @@ export function cloudSites(): Promise<CloudRow[]> {
 // ---- the phone's own sites ----
 const removedIds = (): string[] => store.read<string[]>('phoneRemoved', [])
 
+/** How a site is read (what an update of the app can correct). */
+const HOW = ['listTemplate', 'listTemplates', 'seriesRe', 'chapterRe', 'maxPages', 'sitemaps', 'api', 'lang'] as const
+const howOf = (s: SiteDef): string => JSON.stringify(HOW.map((k) => s[k] ?? null))
+
+/**
+ * Ready-made sites already on the phone take the way of reading them that this version of the app brings (a fix, for
+ * example Arabic lists only for a site that has both). Their title lists are then collected again (catalog.ts reads
+ * 'phoneRescan'), so nothing read the old way stays.
+ */
+function refreshed(mine: PhoneSite[]): PhoneSite[] {
+  const redo: string[] = []
+  const list = mine.map((s) => {
+    const p = PRESETS.find((x) => bare(x.baseUrl) === bare(s.baseUrl))
+    if (!p || howOf(p) === howOf(s)) return s
+    redo.push(s.id)
+    const next: PhoneSite = { ...s }
+    for (const k of HOW) {
+      if (p[k] === undefined) delete next[k]
+      else (next as unknown as Record<string, unknown>)[k] = p[k]
+    }
+    return next
+  })
+  if (redo.length === 0) return mine
+  store.write('phoneSites', list)
+  store.write('phoneRescan', [...new Set([...store.read<string[]>('phoneRescan', []), ...redo])])
+  return list
+}
+
 /**
  * The phone's own sites. Ready-made sites are added once each: the first time, and a new one when an update of the app
  * brings it (one you removed stays removed).
  */
 export function phoneSites(): PhoneSite[] {
-  const mine = store.read<PhoneSite[]>('phoneSites', [])
+  const mine = refreshed(store.read<PhoneSite[]>('phoneSites', []))
   const offered = new Set(store.read<string[]>('phoneOffered', []))
   const fresh = PRESETS.filter(
     (p) => STARTERS.has(bare(p.baseUrl)) && !offered.has(bare(p.baseUrl))

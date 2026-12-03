@@ -57,14 +57,19 @@ export function prettyName(url: string): string {
   return base.charAt(0).toUpperCase() + base.slice(1)
 }
 
-/** A "verify you are human" page (nothing can be read there; it is never worked around). */
+/**
+ * A "verify you are human" page (nothing can be read there; it is never worked around). Ordinary pages can carry
+ * Cloudflare's background script (/cdn-cgi/challenge-platform/scripts/jsd/…) or a captcha on a comment form: those
+ * alone don't make a page a check, only a check page's own marks do (or a captcha on a page with almost nothing else).
+ */
 export function isChallenge(html: string): boolean {
   const head = html.slice(0, 20000)
-  return (
-    /<title>\s*(?:just a moment|attention required|security verification|ddos-guard|please wait)/i.test(
-      head
-    ) || /challenge-platform|cf-chl-|cf_chl_|turnstile\/v0|g-recaptcha|hcaptcha\.com/i.test(head)
+  if (
+    /<title>\s*(?:just a moment|attention required|security verification|ddos-guard|please wait)/i.test(head) ||
+    /cf-chl-|cf_chl_|challenge-platform\/(?:h\/|orchestrate)/i.test(head)
   )
+    return true
+  return html.length < 15000 && /turnstile\/v0|g-recaptcha|hcaptcha\.com/i.test(head)
 }
 
 /** The language a page is written in, from its own markup and text. */

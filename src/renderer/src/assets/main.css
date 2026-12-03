@@ -543,6 +543,12 @@ select { cursor: pointer; }
 .updatebar b { color: var(--foreground); font-weight: 600; }
 .updatebar span { flex: 1; }
 .updatebar .primary, .updatebar .secondary { padding: 6px 14px; }
+/* iPhone: the "sign in to keep your progress" note under the top bar */
+.acctnudge { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 12px; background: var(--peach-soft); border-bottom: 1px solid var(--border); font-size: 12px; line-height: 1.35; color: var(--peach-foreground); }
+.acctnudge span { flex: 1; }
+.acctnudge .primary { padding: 5px 12px; flex: none; }
+.acctnudge .iconbtn { flex: none; width: 28px; height: 28px; }
+.acctnudge svg { width: 16px; height: 16px; }
 
 .fdesc[dir="auto"], .desc[dir="auto"] { text-align: start; }
 

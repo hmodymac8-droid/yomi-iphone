@@ -123,6 +123,37 @@ async function check(def: SiteDef): Promise<string | null> {
   return last || 'every chapter tried was locked'
 }
 
+/**
+ * A site with lists in both languages (/ar/ and /en/, like Fastest Manga) reads only the one it is listed under, so
+ * choosing Arabic in Discover never shows its English titles (and a title isn't there twice, once in each language).
+ */
+function oneLanguage(def: SiteDef, lang: 'ar' | 'en'): void {
+  const other = lang === 'ar' ? 'en' : 'ar'
+  const lists = def.listTemplates ?? [def.listTemplate]
+  const mine = lists.filter((l) => l.includes(`/${lang}/`))
+  if (mine.length === 0 || !lists.some((l) => l.includes(`/${other}/`))) return
+  def.listTemplate = mine[0]
+  if (mine.length > 1) def.listTemplates = mine
+  else delete def.listTemplates
+  def.seriesRe = def.seriesRe.replace(/\(\?:(?:ar\|en|en\|ar)\)/g, lang)
+}
+
+/**
+ * A site that also has list pages keeps its sitemap only if a series address from it opens as it is (Asura's sitemap
+ * lists old addresses that move to new ones: every title showed up twice).
+ */
+async function sitemapOpens(def: SiteDef): Promise<void> {
+  if (!def.sitemaps?.length || def.maxPages <= 0) return
+  const r = await get(def.sitemaps[0]).catch(() => null)
+  const re = new RegExp(def.seriesRe)
+  const first = [...(r?.html ?? '').matchAll(/<loc>([^<]+)<\/loc>/g)]
+    .map((m) => m[1].trim())
+    .find((u) => re.test(u))
+  const r2 = first ? await get(first).catch(() => null) : null
+  const same = (a: string, b: string): boolean => a.replace(/\/$/, '') === b.replace(/\/$/, '')
+  if (!first || !r2 || r2.status >= 400 || (r2.finalUrl && !same(r2.finalUrl, first))) delete def.sitemaps
+}
+
 const only = process.argv.slice(2)
 const known = new Map<string, SiteDef>(BUILTIN_SOURCES.map((b) => [host(b.baseUrl), b as SiteDef]))
 const cands = [
@@ -179,6 +210,8 @@ for (const s of cands) {
       : await findSite(s.url, { get })
     def.name = s.name
     def.lang = s.lang
+    oneLanguage(def, s.lang)
+    await sitemapOpens(def)
     const why = await check(def)
     if (why) {
       console.log(`✗ ${s.name} (${h}): ${why}`)

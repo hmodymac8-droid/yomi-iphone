@@ -1,6 +1,8 @@
 /* What only the website has: accounts (components/Account.tsx), installing, and its own words elsewhere. */
 export const AR_ACCOUNT: Record<string, string> = {
   'Sign in': 'تسجيل الدخول',
+  'Sign in, or your progress and follows are lost if the app is removed.':
+    'سجّل دخولك، وإلا يضيع تقدّمك ومتابعاتك لو حذفت التطبيق.',
   'Your account': 'حسابك',
   'Your account: {name}': 'حسابك: {name}',
   'Sign in or make an account': 'سجّل الدخول أو أنشئ حسابًا',

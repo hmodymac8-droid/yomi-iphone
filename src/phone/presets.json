@@ -4,14 +4,38 @@
     "name": "Fastest Manga",
     "baseUrl": "https://www.fastestmanga.com/",
     "listTemplate": "https://www.fastestmanga.com/ar/page/{n}/",
-    "listTemplates": [
-      "https://www.fastestmanga.com/ar/page/{n}/",
-      "https://www.fastestmanga.com/en/page/{n}/"
-    ],
-    "seriesRe": "^https://www\\.fastestmanga\\.com/(?:ar|en)/manga/[^/?#]+/?$",
+    "seriesRe": "^https://www\\.fastestmanga\\.com/ar/manga/[^/?#]+/?$",
     "chapterRe": "/manga/[^/]+/(?:fsl|chapter)-[^/]+/?$",
     "maxPages": 100,
     "lang": "ar"
+  },
+  {
+    "id": "azorafly-com",
+    "name": "أزورا مانجا Azora",
+    "baseUrl": "https://azorafly.com/",
+    "chapterRe": "(?:chapter|chap|ch|episode|ep|read)[-_/ ]?\\d",
+    "lang": "ar",
+    "listTemplate": "https://azorafly.com/series?page={n}",
+    "seriesRe": "^https://azorafly\\.com/series/[^/?#]+/?$",
+    "maxPages": 3000,
+    "sitemaps": [
+      "https://azorafly.com/series-sitemap.xml"
+    ]
+  },
+  {
+    "id": "lavascans-com",
+    "name": "لافا سكانز Lava Scans",
+    "baseUrl": "https://lavascans.com/",
+    "chapterRe": "(?:chapter|chap|ch|episode|ep|read)[-_/ ]?\\d",
+    "lang": "ar",
+    "listTemplate": "https://lavascans.com/?page={n}",
+    "seriesRe": "^https://lavascans\\.com/manga/[^/?#]+/?$",
+    "maxPages": 3000,
+    "sitemaps": [
+      "https://lavascans.com/manga-sitemap1.xml",
+      "https://lavascans.com/manga-sitemap2.xml",
+      "https://lavascans.com/manga-sitemap3.xml"
+    ]
   },
   {
     "id": "3asq-online",
@@ -22,7 +46,9 @@
     "listTemplate": "https://3asq.online/page/{n}/",
     "seriesRe": "^https://3asq\\.online/manga/[^/?#]+/?$",
     "maxPages": 3000,
-    "sitemaps": ["https://3asq.online/wp-manga-sitemap.xml"]
+    "sitemaps": [
+      "https://3asq.online/wp-manga-sitemap.xml"
+    ]
   },
   {
     "id": "asurascans-com",
@@ -32,8 +58,7 @@
     "lang": "en",
     "listTemplate": "https://asurascans.com/browse?page={n}",
     "seriesRe": "^https://asurascans\\.com/comics/[^/?#]+/?$",
-    "maxPages": 3000,
-    "sitemaps": ["https://asurascans.com/sitemap-series.xml"]
+    "maxPages": 3000
   },
   {
     "id": "evascans-net",
@@ -44,7 +69,9 @@
     "listTemplate": "https://evascans.net/series/?page={n}",
     "seriesRe": "^https://evascans\\.net/series/[^/?#]+/?$",
     "maxPages": 3000,
-    "sitemaps": ["https://evascans.net/manga-sitemap.xml"]
+    "sitemaps": [
+      "https://evascans.net/manga-sitemap.xml"
+    ]
   },
   {
     "id": "madarascans-net",
@@ -55,7 +82,9 @@
     "listTemplate": "https://madarascans.net/series/?page={n}",
     "seriesRe": "^https://madarascans\\.net/series/[^/?#]+/?$",
     "maxPages": 3000,
-    "sitemaps": ["https://madarascans.net/manga-sitemap.xml"]
+    "sitemaps": [
+      "https://madarascans.net/manga-sitemap.xml"
+    ]
   },
   {
     "id": "mangareader-site",
@@ -65,8 +94,7 @@
     "lang": "en",
     "listTemplate": "https://mangareader.site/search/page/2?q=&order=POPULAR&genre=all",
     "seriesRe": "^https://mangareader\\.site/manga/[^/?#]+/?$",
-    "maxPages": 3000,
-    "sitemaps": ["https://mangareader.site/sitemap.xml"]
+    "maxPages": 3000
   },
   {
     "id": "mangasushi-org",
@@ -106,8 +134,7 @@
     "lang": "en",
     "listTemplate": "https://manhuaplus.org/all-manga/{n}",
     "seriesRe": "^https://manhuaplus\\.org/manga/[^/?#]+/?$",
-    "maxPages": 3000,
-    "sitemaps": ["https://manhuaplus.org/manga_sitemap.xml"]
+    "maxPages": 3000
   },
   {
     "id": "manhwanex-com",
@@ -118,7 +145,9 @@
     "listTemplate": "https://manhwanex.com/page/{n}/",
     "seriesRe": "^https://manhwanex\\.com/manga/[^/?#]+/?$",
     "maxPages": 3000,
-    "sitemaps": ["https://manhwanex.com/wp-manga-sitemap.xml"]
+    "sitemaps": [
+      "https://manhwanex.com/wp-manga-sitemap.xml"
+    ]
   },
   {
     "id": "projectsuki-com",
@@ -199,7 +228,9 @@
     "listTemplate": "https://violetmanga.com/comics/?page={n}",
     "seriesRe": "^https://violetmanga\\.com/comics/[^/?#]+/?$",
     "maxPages": 3000,
-    "sitemaps": ["https://violetmanga.com/manga-sitemap.xml"]
+    "sitemaps": [
+      "https://violetmanga.com/manga-sitemap.xml"
+    ]
   },
   {
     "id": "yakshacomics-com",
@@ -210,6 +241,8 @@
     "listTemplate": "https://yakshacomics.com/page/{n}/",
     "seriesRe": "^https://yakshacomics\\.com/manga/[^/?#]+/?$",
     "maxPages": 3000,
-    "sitemaps": ["https://yakshacomics.com/wp-manga-sitemap.xml"]
+    "sitemaps": [
+      "https://yakshacomics.com/wp-manga-sitemap.xml"
+    ]
   }
 ]
