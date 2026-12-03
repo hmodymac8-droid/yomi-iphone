@@ -36,8 +36,8 @@ export interface PhoneSite extends SiteDef {
 /** Every site tools/phone-sites.ts tested and found working on the phone (how to read each one). */
 const PRESETS = presetList as SiteDef[]
 /**
- * The ones that come already added (kept few, so a new phone isn't busy collecting title lists); the other tested
- * sites are one tap away in "Popular sites".
+ * The ones that come already added, besides every Arabic site (kept few, so a new phone isn't busy collecting title
+ * lists); the other tested sites are one tap away in "Popular sites".
  */
 const STARTERS = new Set([
   '3asq.online',
@@ -142,7 +142,7 @@ export function phoneSites(): PhoneSite[] {
   const mine = refreshed(store.read<PhoneSite[]>('phoneSites', []))
   const offered = new Set(store.read<string[]>('phoneOffered', []))
   const fresh = PRESETS.filter(
-    (p) => STARTERS.has(bare(p.baseUrl)) && !offered.has(bare(p.baseUrl))
+    (p) => (p.lang === 'ar' || STARTERS.has(bare(p.baseUrl))) && !offered.has(bare(p.baseUrl))
   )
   if (fresh.length === 0) return mine
   const have = new Set(mine.map((s) => bare(s.baseUrl)))
@@ -167,8 +167,9 @@ export async function allSites(): Promise<PhoneSite[]> {
   } catch {
     /* no internet the first time: only the phone's sites */
   }
+  // (Arabic sites come built in, read by the phone itself: the online catalog is for English ones)
   const fromCloud: PhoneSite[] = cloud
-    .filter((c) => !gone.has(c.id) && !taken.has(bare(c.base_url)))
+    .filter((c) => c.lang !== 'ar' && !gone.has(c.id) && !taken.has(bare(c.base_url)))
     .map((c) => ({
       id: c.id,
       name: c.name,

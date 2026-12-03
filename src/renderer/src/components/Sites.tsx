@@ -89,11 +89,15 @@ function PhoneSites({ onBack }: { onBack: () => void }): React.JSX.Element {
       {sources.length === 0 && (
         <div className="hint">{t('No sites yet. Add one from the main screen.')}</div>
       )}
-      {sources.map((s) => (
+      {/* (Arabic sites first) */}
+      {[...sources.filter((s) => s.lang === 'ar'), ...sources.filter((s) => s.lang !== 'ar')].map((s) => (
         <div className="siterow" key={s.id}>
           <div className="sitehead">
             <div className="sitename">
-              <b>{s.name}</b>
+              <b>{s.name}</b>{' '}
+              {(s.lang === 'ar' || s.lang === 'en') && (
+                <small className={`langtag ${s.lang}`}>{s.lang === 'ar' ? t('Arabic') : t('English')}</small>
+              )}
               <span className="sub">
                 {s.baseUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')}
               </span>

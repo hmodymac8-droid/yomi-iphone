@@ -543,6 +543,9 @@ select { cursor: pointer; }
 .updatebar b { color: var(--foreground); font-weight: 600; }
 .updatebar span { flex: 1; }
 .updatebar .primary, .updatebar .secondary { padding: 6px 14px; }
+/* a site's language, beside its name (Sites, the site list on Discover) */
+.langtag { display: inline-block; margin-inline: 4px; padding: 0 5px; border-radius: 3px; font-size: 10px; font-weight: 600; line-height: 16px; vertical-align: middle; border: 1px solid var(--border); color: var(--muted-foreground); }
+.langtag.ar { border-color: color-mix(in oklab, var(--primary) 55%, transparent); color: var(--primary-text); }
 /* iPhone: the "sign in to keep your progress" note under the top bar */
 .acctnudge { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 12px; background: var(--peach-soft); border-bottom: 1px solid var(--border); font-size: 12px; line-height: 1.35; color: var(--peach-foreground); }
 .acctnudge span { flex: 1; }

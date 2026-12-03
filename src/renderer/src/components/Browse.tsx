@@ -808,7 +808,11 @@ export default function Browse({
               const busy = s.crawling && !(p && p.done)
               return (
                 <span key={s.id} className="chip">
-                  <b>{s.name}</b> {num(s.count)}
+                  <b>{s.name}</b>{' '}
+                  {(s.lang === 'ar' || s.lang === 'en') && (
+                    <small className={`langtag ${s.lang}`}>{s.lang === 'ar' ? t('Arabic') : t('English')}</small>
+                  )}{' '}
+                  {num(s.count)}
                   {busy && <em> · {t('scanning page {n}…', { n: num(p?.pages ?? 1) })}</em>}
                   {p?.done && p.error && <em className="bad"> · {p.error}</em>}
                   {busy ? (
@@ -1214,7 +1218,9 @@ export default function Browse({
                                     }}
                                   />{' '}
                                   {s.name} <em>{num(s.count)}</em>
-                                  {s.lang === 'ar' && <em className="langtag">عربي</em>}
+                                  {(s.lang === 'ar' || s.lang === 'en') && (
+                                    <em className={`langtag ${s.lang}`}>{s.lang === 'ar' ? 'عربي' : 'English'}</em>
+                                  )}
                                 </label>
                                 <button
                                   className="mini"

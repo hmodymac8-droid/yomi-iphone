@@ -10,6 +10,47 @@
     "lang": "ar"
   },
   {
+    "id": "mangadar-com",
+    "name": "Mangadar",
+    "baseUrl": "https://mangadar.com/",
+    "chapterRe": "(?:chapter|chap|ch|episode|ep|read)[-_/ ]?\\d",
+    "lang": "ar",
+    "listTemplate": "https://mangadar.com/manga/page/{n}/",
+    "seriesRe": "^https://mangadar\\.com/manga/[^/?#]+/?$",
+    "maxPages": 3000,
+    "sitemaps": [
+      "https://mangadar.com/manga-sitemap2.xml",
+      "https://mangadar.com/manga-sitemap3.xml"
+    ]
+  },
+  {
+    "id": "meshmanga-com",
+    "name": "MangaSwat",
+    "baseUrl": "https://meshmanga.com/",
+    "listTemplate": "",
+    "seriesRe": "^https://meshmanga\\.com/series/\\d+",
+    "chapterRe": "",
+    "maxPages": 0,
+    "api": {
+      "kind": "series-feed",
+      "base": "https://appswat.com/v2/api/v2/"
+    },
+    "lang": "ar"
+  },
+  {
+    "id": "olympustaff-com",
+    "name": "Olympustaff",
+    "baseUrl": "https://olympustaff.com/",
+    "chapterRe": "(?:chapter|chap|ch|episode|ep|read)[-_/ ]?\\d",
+    "lang": "ar",
+    "listTemplate": "https://olympustaff.com/?page={n}",
+    "seriesRe": "^https://olympustaff\\.com/series/[^/?#]+/?$",
+    "maxPages": 3000,
+    "sitemaps": [
+      "https://olympustaff.com/sitemaps/series/1/sitemap.xml"
+    ]
+  },
+  {
     "id": "azorafly-com",
     "name": "أزورا مانجا Azora",
     "baseUrl": "https://azorafly.com/",

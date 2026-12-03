@@ -12,7 +12,7 @@ import { CHALLENGE_ERROR, findSite, isChallenge, type SiteDef } from '../src/cor
 import { parseSeriesList } from '../src/core/staticParse.ts'
 import { wholeSeries } from '../src/core/wholeSeries.ts'
 import { plainChapter } from '../src/core/chapter.ts'
-import { feedChapter, feedList, feedSeries } from '../src/core/feed.ts'
+import { WEB_FEEDS, feedChapter, feedList, feedSeries } from '../src/core/feed.ts'
 import { titleFromUrl } from '../src/core/chapters.ts'
 import type { GetPage } from '../src/core/series.ts'
 import { SITE_DIRECTORY } from '../src/renderer/src/siteDirectory.ts'
@@ -30,7 +30,8 @@ import { UA, getRaw, sleep } from './webNet.ts'
 
 const OUT = 'src/phone/presets.json'
 const host = (u: string): string => new URL(u).hostname.replace(/^www\./, '')
-const inCloud = new Set(WEB_SITES.map((s) => host(s.base)))
+/** English sites of the online catalog stay there; Arabic ones come built into the phone (read by the phone itself). */
+const inCloud = new Set(WEB_SITES.filter((s) => s.lang !== 'ar').map((s) => host(s.base)))
 
 const get: GetPage = async (url, method = 'GET') => {
   const r = await getRaw(url, 20000, method)
@@ -164,7 +165,10 @@ const cands = [
     name: b.name,
     url: b.baseUrl,
     lang: (/fastestmanga|baetoon/.test(b.baseUrl) ? 'ar' : 'en') as 'ar' | 'en'
-  }))
+  })),
+  ...WEB_SITES.filter(
+    (w) => w.lang === 'ar' && !SITE_DIRECTORY.some((d) => host(d.url) === host(w.base))
+  ).map((w) => ({ name: w.name, url: w.base, lang: 'ar' as const }))
 ]
   .filter((s) => !inCloud.has(host(s.url)))
   .filter((s) => only.length === 0 || only.includes(host(s.url)))
@@ -196,7 +200,19 @@ for (const s of cands) {
   keep.delete(h)
   try {
     const k = known.get(h)
-    const def: SiteDef = k
+    const feed = Object.hasOwn(WEB_FEEDS, new URL(s.url).hostname) ? WEB_FEEDS[new URL(s.url).hostname] : null
+    const def: SiteDef = feed
+      ? {
+          id: h.replace(/\./g, '-'),
+          name: s.name,
+          baseUrl: s.url,
+          listTemplate: '',
+          seriesRe: '^' + new URL(s.url).origin.replace(/\./g, '\\.') + '/series/\\d+',
+          chapterRe: '',
+          maxPages: 0,
+          api: feed
+        }
+      : k
       ? {
           id: k.id,
           name: k.name,
