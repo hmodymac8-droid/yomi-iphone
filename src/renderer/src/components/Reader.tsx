@@ -161,7 +161,10 @@ export default function Reader({
       for (let i = 0; i < boxes.length; i++) {
         const r = boxes[i].getBoundingClientRect()
         if (r.bottom >= mid) {
-          zoomAnchor.current = { i, f: r.height > 0 ? Math.min(1, Math.max(0, (mid - r.top) / r.height)) : 0 }
+          zoomAnchor.current = {
+            i,
+            f: r.height > 0 ? Math.min(1, Math.max(0, (mid - r.top) / r.height)) : 0
+          }
           break
         }
       }
@@ -403,9 +406,7 @@ export default function Reader({
     from: pagesFrom,
     preview,
     webtoon: mode === 'webtoon',
-    shown: spread
-      ? [view.left, view.right, view.single].filter((i) => i !== undefined)
-      : [index],
+    shown: spread ? [view.left, view.right, view.single].filter((i) => i !== undefined) : [index],
     rebuilt: retry,
     cropOf,
     scroller,
@@ -593,7 +594,9 @@ export default function Reader({
       // Resume where you stopped if you are reopening the chapter you last read.
       const rec = await window.api.progressGet(chapter.seriesUrl)
       const startPos =
-        !from && rec && rec.chapterUrl === chapter.url && !rec.read.includes(chapter.url) ? rec.pos : 0
+        !from && rec && rec.chapterUrl === chapter.url && !rec.read.includes(chapter.url)
+          ? rec.pos
+          : 0
       persist(startPos) // registers "last read" right away, before any scrolling
       const show = (
         list: string[],
@@ -720,9 +723,7 @@ export default function Reader({
   }, [chapter.url])
 
   /** The same chapter (same number) on another of your sites that has this series, read from there. */
-  async function fromOtherSites(
-    stop: () => boolean
-  ): Promise<{
+  async function fromOtherSites(stop: () => boolean): Promise<{
     pages: string[]
     title: string
     site: string
@@ -978,11 +979,14 @@ export default function Reader({
       if (lens || translationOpen) return // the zoom lens and the translation settings have their own keys
       // (the key's place, as Arabic keyboards type another letter with it)
       if (e.code === 'KeyT' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
-        const typing = (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]')
+        const typing = (e.target as HTMLElement).closest?.(
+          'input, textarea, select, [contenteditable]'
+        )
         if (!typing) toggleTranslation()
         return
       }
-      if ((e.key === 'z' || e.key === 'Z') && !e.ctrlKey && !e.metaKey && !e.altKey) return setLens({ ...mouse.current })
+      if ((e.key === 'z' || e.key === 'Z') && !e.ctrlKey && !e.metaKey && !e.altKey)
+        return setLens({ ...mouse.current })
       if (e.key === 'Escape') return onBack()
       if (e.key === 'm') cycleMode()
       if (e.key === '[') setBright((b) => Math.max(BRIGHT_MIN, b - BRIGHT_STEP))
@@ -1229,18 +1233,20 @@ export default function Reader({
         >
           <Icon name="download" />
         </button>
-        <button
-          className="iconbtn"
-          title={t('Full screen')}
-          aria-label={t('Full screen')}
-          onClick={() =>
-            document.fullscreenElement
-              ? void document.exitFullscreen()
-              : void document.documentElement.requestFullscreen()
-          }
-        >
-          <Icon name="expand" />
-        </button>
+        {document.fullscreenEnabled && ( // (not on an iPhone)
+          <button
+            className="iconbtn"
+            title={t('Full screen')}
+            aria-label={t('Full screen')}
+            onClick={() =>
+              document.fullscreenElement
+                ? void document.exitFullscreen()
+                : void document.documentElement.requestFullscreen()
+            }
+          >
+            <Icon name="expand" />
+          </button>
+        )}
         <div className="rmenu">
           <button
             className={`iconbtn${menu ? ' on' : ''}`}
@@ -1485,9 +1491,7 @@ export default function Reader({
         <span />
       </div>
 
-      {loading && (
-        <div className="hint">{stage || t('Opening chapter and collecting pages…')}</div>
-      )}
+      {loading && <div className="hint">{stage || t('Opening chapter and collecting pages…')}</div>}
       {note && <div className="readnote">{note}</div>}
       {error && <div className="error">{error}</div>}
 
@@ -1679,7 +1683,12 @@ export default function Reader({
         />
       )}
       {lens && root.current && (
-        <ZoomLens root={root.current} start={lens} filter={pageFilter} onClose={() => setLens(null)} />
+        <ZoomLens
+          root={root.current}
+          start={lens}
+          filter={pageFilter}
+          onClose={() => setLens(null)}
+        />
       )}
     </div>
   )

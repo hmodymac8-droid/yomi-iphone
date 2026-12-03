@@ -6,6 +6,7 @@
     "src/renderer/src/**/*.tsx",
     "src/preload/*.d.ts",
     "src/web/**/*",
+    "src/phone/**/*",
     "src/core/**/*",
     "web/worker/src/**/*"
   ],
@@ -17,6 +18,7 @@
       "@renderer/*": [
         "src/renderer/src/*"
       ]
-    }
+    },
+    "resolveJsonModule": true
   }
 }

@@ -31,7 +31,10 @@
     "filter:names": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/register-ts-ext.mjs tools/filter-names.ts",
     "filter:build": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/register-ts-ext.mjs tools/filter-build.ts",
     "web:crawl": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/register-ts-ext.mjs tools/web-crawl.ts",
-    "web:build-catalog": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/register-ts-ext.mjs tools/web-build.ts"
+    "web:build-catalog": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/register-ts-ext.mjs tools/web-build.ts",
+    "phone:sites": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/register-ts-ext.mjs tools/phone-sites.ts",
+    "build:phone": "vite build --config vite.web.config.ts --mode phone",
+    "dev:phone": "vite --config vite.web.config.ts --mode phone"
   },
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",
@@ -46,6 +49,9 @@
     "sharp": "0.35.5"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.0.0",
+    "@capacitor/core": "^9.0.0",
+    "@capacitor/ios": "^9.0.0",
     "@electric-sql/pglite": "^0.6.1",
     "@electron-toolkit/eslint-config-prettier": "^3.0.1",
     "@electron-toolkit/eslint-config-ts": "^4.0.0",

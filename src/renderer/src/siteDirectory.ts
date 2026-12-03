@@ -84,5 +84,7 @@ const bare = (u: string): string => {
 /** The directory sites not added yet (matched by host, so www. or a trailing path makes no difference). */
 export function notYetAdded(added: { baseUrl: string }[]): DirectorySite[] {
   const have = new Set(added.map((s) => bare(s.baseUrl)))
-  return SITE_DIRECTORY.filter((s) => !have.has(bare(s.url)))
+  // (the iPhone app leaves out sites it can't offer: src/phone/skip.json)
+  const skip = (globalThis as { yomiDirectorySkip?: Set<string> }).yomiDirectorySkip
+  return SITE_DIRECTORY.filter((s) => !have.has(bare(s.url)) && !skip?.has(bare(s.url)))
 }

@@ -203,6 +203,98 @@ function offline(): Plugin {
   }
 }
 
+/**
+ * The iPhone app (`--mode phone`, into dist-phone/): the same page, started from src/phone/main.ts. No service worker
+ * and no website headers: the app carries its files itself and reads the sites natively.
+ */
+function phoneStart(): Plugin {
+  return {
+    name: 'yomi-phone-start',
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html, ctx) => {
+        if (!html.includes('src="./main.ts"')) throw new Error('index.html no longer starts from ./main.ts')
+        return html
+          .replace(
+            'src="./main.ts"',
+            // (the dev server serves the page from src/web/, so it is given the file itself)
+            ctx.server
+              ? `src="/@fs/${resolve(__dirname, 'src/phone/main.ts').replace(/\\/g, '/')}"`
+              : 'src="../phone/main.ts"'
+          )
+          .replace(/\s*<link rel="manifest"[^>]*>/, '')
+      }
+    }
+  }
+}
+
+/**
+ * `npm run dev:phone`: the iPhone app's screens on this computer, with this server reading the sites the way the phone
+ * does (src/phone/devCapacitor.ts stands in for the phone). Only for trying things out; pictures and pages are fetched
+ * from here, nothing is kept.
+ */
+function phoneDev(): Plugin {
+  const UA =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36'
+  const saved = new Map<string, { type: string; body: Buffer }>()
+  return {
+    name: 'yomi-phone-dev',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const u = new URL(req.url ?? '/', 'http://x')
+        const target = u.searchParams.get('u') ?? ''
+        try {
+          if (u.pathname === '/dev-http' && /^https?:\/\//.test(target)) {
+            const r = await fetch(target, {
+              method: u.searchParams.get('m') === 'POST' ? 'POST' : 'GET',
+              headers: { 'User-Agent': UA, Accept: '*/*' }
+            })
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ status: r.status, data: await r.text(), url: r.url }))
+            return
+          }
+          if ((u.pathname === '/dev-img' || u.pathname === '/dev-save') && /^https?:\/\//.test(target)) {
+            const ref = u.searchParams.get('r') ?? ''
+            const r = await fetch(target, {
+              headers: { 'User-Agent': UA, Accept: 'image/*', ...(ref ? { Referer: ref } : {}) }
+            })
+            const body = Buffer.from(await r.arrayBuffer())
+            const type = r.headers.get('content-type') ?? 'application/octet-stream'
+            if (u.pathname === '/dev-save') {
+              if (!r.ok || !/^image\//.test(type)) throw new Error('not a picture')
+              saved.set(u.searchParams.get('p') ?? '', { type, body })
+              res.setHeader('Content-Type', 'application/json')
+              res.end(JSON.stringify({ size: body.length }))
+              return
+            }
+            res.statusCode = r.status
+            res.setHeader('Content-Type', type)
+            res.end(body)
+            return
+          }
+          if (u.pathname.startsWith('/dev-saved/')) {
+            const f = saved.get(decodeURIComponent(u.pathname.slice('/dev-saved/'.length)))
+            if (!f) {
+              res.statusCode = 404
+              res.end()
+              return
+            }
+            res.setHeader('Content-Type', f.type)
+            res.end(f.body)
+            return
+          }
+        } catch (e) {
+          res.statusCode = 502
+          res.end(String(e))
+          return
+        }
+        next()
+      })
+    }
+  }
+}
+
 /** Security headers for Cloudflare Pages, with the real addresses the site talks to. */
 function securityHeaders(env: Record<string, string>): Plugin {
   return {
@@ -250,23 +342,28 @@ function securityHeaders(env: Record<string, string>): Plugin {
   }
 }
 
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), 'VITE_')
+export default defineConfig(({ mode, command }) => {
+  const env = loadEnv(mode === 'phone' ? 'production' : mode, process.cwd(), 'VITE_')
+  const phone = mode === 'phone'
   return {
     root: resolve(__dirname, 'src/web'),
     publicDir: resolve(__dirname, 'src/web/public'),
     envDir: __dirname,
     resolve: {
       alias: {
+        // (trying the iPhone app on this computer: see phoneDev)
+        ...(phone && command === 'serve' ? { '@capacitor/core': resolve(__dirname, 'src/phone/devCapacitor.ts') } : {}),
         '@renderer': resolve(__dirname, 'src/renderer/src'),
         // Node's crypto doesn't exist in a browser (see src/web/cryptoShim.ts)
         crypto: resolve(__dirname, 'src/web/cryptoShim.ts')
       }
     },
-    plugins: [react(), devHelpers(), offline(), securityHeaders(env)],
+    plugins: phone ? [react(), phoneStart(), phoneDev()] : [react(), devHelpers(), offline(), securityHeaders(env)],
+    // (the phone build reads the same VITE_ settings as the website's)
+    ...(phone ? { envDir: __dirname, define: Object.fromEntries(Object.entries(env).map(([k, v]) => [`import.meta.env.${k}`, JSON.stringify(v)])) } : {}),
     server: { port: DEV_PORT, strictPort: true, fs: { allow: [__dirname] } },
     build: {
-      outDir: resolve(__dirname, 'dist-web'),
+      outDir: resolve(__dirname, phone ? 'dist-phone' : 'dist-web'),
       emptyOutDir: true,
       sourcemap: false,
       chunkSizeWarningLimit: 1500

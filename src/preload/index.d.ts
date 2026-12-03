@@ -169,6 +169,8 @@ export interface SourceInfo extends SourceDef {
   crawling: boolean
   /** A Yomi Library site while "Show the Yomi Library" is off: kept, but left out of Discover and search. */
   hidden: boolean
+  /** (iPhone) Its title list comes ready from Yomi's online catalog: there is nothing to fetch. */
+  fixed?: boolean
 }
 
 export interface AppSettings {

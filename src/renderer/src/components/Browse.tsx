@@ -8,7 +8,15 @@ import type {
   SourceInfo,
   UpdateStatus
 } from '../../../preload/index.d'
-import { IS_WEB, OpenChapter, OpenSeries, fallbackCover, coverSrc, readingLang, shortSites } from '../lib'
+import {
+  IS_WEB,
+  OpenChapter,
+  OpenSeries,
+  fallbackCover,
+  coverSrc,
+  readingLang,
+  shortSites
+} from '../lib'
 import { ago, isRtl, num, t } from '../i18n'
 import Featured from './Featured'
 import GenreProgress from './GenreProgress'
@@ -211,16 +219,13 @@ export default function Browse({
   const bottomSince = useRef(0)
 
   // Yomi Library sites hidden in Settings are left out here (search leaves them out too)
-  const refreshSources = useCallback(
-    async () => {
-      try {
-        setSources((await window.api.listSources()).filter((s) => !s.hidden))
-      } finally {
-        setSourcesKnown(true)
-      }
-    },
-    []
-  )
+  const refreshSources = useCallback(async () => {
+    try {
+      setSources((await window.api.listSources()).filter((s) => !s.hidden))
+    } finally {
+      setSourcesKnown(true)
+    }
+  }, [])
   const [deleting, setDeleting] = useState<SourceInfo | null>(null)
 
   // a language or ticked sites were chosen: which sites that means is known once the site list has arrived (searching
@@ -341,7 +346,12 @@ export default function Browse({
     })
     return (
       <div className="pager">
-        <button className="pg" disabled={page === 0} onClick={() => goPage(0)} title={t('First page')}>
+        <button
+          className="pg"
+          disabled={page === 0}
+          onClick={() => goPage(0)}
+          title={t('First page')}
+        >
           «
         </button>
         <button className="pg" disabled={page === 0} onClick={() => goPage(page - 1)}>
@@ -676,7 +686,9 @@ export default function Browse({
   // a few of each language at first, so the list stays small; "Show all" opens the rest (not remembered)
   const [dirAll, setDirAll] = useState(false)
   const DIR_FIRST = 4
-  const dirMore = (['ar', 'en'] as const).some((l) => ready.filter((s) => s.lang === l).length > DIR_FIRST)
+  const dirMore = (['ar', 'en'] as const).some(
+    (l) => ready.filter((s) => s.lang === l).length > DIR_FIRST
+  )
 
   return (
     <div className="browse" ref={scrollerRef} onWheel={onWheel}>
@@ -805,14 +817,20 @@ export default function Browse({
                     </button>
                   ) : (
                     <>
+                      {!s.fixed && (
+                        <button
+                          className="mini"
+                          title={t('Fetch new titles')}
+                          onClick={() => window.api.crawl(s.id)}
+                        >
+                          {t('refresh')}
+                        </button>
+                      )}
                       <button
                         className="mini"
-                        title={t('Fetch new titles')}
-                        onClick={() => window.api.crawl(s.id)}
+                        title={t('Delete site')}
+                        onClick={() => setDeleting(s)}
                       >
-                        {t('refresh')}
-                      </button>
-                      <button className="mini" title={t('Delete site')} onClick={() => setDeleting(s)}>
                         ✕
                       </button>
                     </>
@@ -907,7 +925,9 @@ export default function Browse({
               {addMsg && <div className="stage">{addMsg}</div>}
               {added.length === 0 && (
                 <div className="hint">
-                  {t('Nothing here yet. Paste the address of one title above and it is saved here.')}
+                  {t(
+                    'Nothing here yet. Paste the address of one title above and it is saved here.'
+                  )}
                 </div>
               )}
               <div className="grid">
@@ -973,7 +993,9 @@ export default function Browse({
                     <span>{t('Continue reading')}</span>
                     {(recentAll || recentL.length > recentCols) && (
                       <button className="mini fitmore" onClick={() => setRecentAll(!recentAll)}>
-                        {recentAll ? t('Show fewer') : t('Show all {n}', { n: num(recentL.length) })}
+                        {recentAll
+                          ? t('Show fewer')
+                          : t('Show all {n}', { n: num(recentL.length) })}
                       </button>
                     )}
                   </div>
@@ -1101,7 +1123,11 @@ export default function Browse({
                 <div className="secact">
                   {/* which sites' language to browse (only when you have both English and Arabic sites) */}
                   {sources.some((x) => x.lang === 'ar') && sources.some((x) => x.lang !== 'ar') && (
-                    <div className="langtabs" role="tablist" aria-label={t('Language of the sites')}>
+                    <div
+                      className="langtabs"
+                      role="tablist"
+                      aria-label={t('Language of the sites')}
+                    >
                       {(
                         [
                           ['', 'All sites', sources.length],
@@ -1238,7 +1264,9 @@ export default function Browse({
                     >
                       {i > 0 && <option value="">{v ? t('Nothing else') : t('then by…')}</option>}
                       {sortOptions
-                        .filter((x) => i === 0 || (x !== 'site' && !sortParts.slice(0, i).includes(x)))
+                        .filter(
+                          (x) => i === 0 || (x !== 'site' && !sortParts.slice(0, i).includes(x))
+                        )
                         .map((x) => (
                           <option key={x} value={x}>
                             {sortNames[x]}
@@ -1264,7 +1292,9 @@ export default function Browse({
               )}
               {unreachable && (
                 <div className="hint">
-                  {t("Can't load the titles. Check your internet. Chapters you saved are in Downloads.")}{' '}
+                  {t(
+                    "Can't load the titles. Check your internet. Chapters you saved are in Downloads."
+                  )}{' '}
                   <button className="mini" onClick={() => void runSearch()}>
                     {t('Try again')}
                   </button>

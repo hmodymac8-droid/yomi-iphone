@@ -33,7 +33,28 @@ const watchers = new Set<(i: DownloadItem) => void>()
 /** Other open tabs hear about every change. */
 const others = 'BroadcastChannel' in window ? new BroadcastChannel('yomi-downloads') : null
 
-export const supported = (): boolean => 'serviceWorker' in navigator && 'caches' in window
+/**
+ * Where saved chapters are kept. In the browser: its caches, shown by the service worker (webShelf, below). The iPhone
+ * app keeps them as files instead (src/phone/shelf.ts).
+ */
+export interface Shelf {
+  supported(): boolean
+  /** Ready to save and show pictures. */
+  ready(): Promise<void>
+  infos(): Promise<DownloadItem[]>
+  putInfo(i: DownloadItem): Promise<void>
+  dropInfo(dir: string): Promise<void>
+  /** Saves one picture and makes sure it really is one. Returns its size (0: can't be known). Throws NoRoom when full. */
+  keep(r: Reader, picture: string, dir: string, file: string, referer: string): Promise<number>
+  has(dir: string, file: string): Promise<boolean>
+  dropPicture(dir: string, file: string): Promise<void>
+  /** Deletes these chapters' pictures (or series' covers). */
+  dropPages(dirs: string[]): Promise<void>
+  /** Where a saved picture is shown from. */
+  url(dir: string, file: string): string
+}
+
+export const supported = (): boolean => shelf.supported()
 export const paused = (): boolean => store.read('downloadsPaused', false)
 /** Whether anything is saved (known at once, before the list is read). */
 export const anySaved = (): boolean => store.read('downloadsSaved', 0) > 0
@@ -45,11 +66,7 @@ function all(): Promise<Map<string, DownloadItem>> {
     const map = new Map<string, DownloadItem>()
     if (!supported()) return map
     try {
-      const c = await caches.open(CHAPTERS)
-      for (const key of await c.keys()) {
-        const i = (await (await c.match(key))?.json().catch(() => null)) as DownloadItem | null
-        if (i?.id && i.dir) map.set(i.id, i)
-      }
+      for (const i of await shelf.infos()) if (i?.id && i.dir) map.set(i.id, i)
     } catch {
       /* storage blocked: nothing is saved */
     }
@@ -70,10 +87,9 @@ async function update(i: DownloadItem, patch: Partial<DownloadItem>, save = true
   const map = await all()
   const had = map.has(i.id)
   if (save) {
-    const c = await caches.open(CHAPTERS)
-    await c.put(infoKey(i.dir), new Response(JSON.stringify({ ...i, ...patch })))
+    await shelf.putInfo({ ...i, ...patch })
     if (had && !map.has(i.id)) {
-      await c.delete(infoKey(i.dir)) // deleted meanwhile: it stays deleted
+      await shelf.dropInfo(i.dir) // deleted meanwhile: it stays deleted
       return
     }
   }
@@ -103,7 +119,7 @@ export async function get(url: string): Promise<DownloadItem | null> {
   const i = (await all()).get(url)
   if (i?.status !== 'done') return null
   // (its pictures are shown by the service worker)
-  await within(worker(), 5000).catch(() => undefined)
+  await within(shelf.ready(), 5000).catch(() => undefined)
   return i
 }
 
@@ -123,7 +139,7 @@ const within = <T>(p: Promise<T>, ms: number): Promise<T> =>
 /** The service worker, running and in charge of this page (it only shows saved pictures then). */
 function worker(): Promise<ServiceWorker> {
   workerP ??= (async () => {
-    if (!supported()) throw new Error(CANT)
+    if (!webShelf.supported()) throw new Error(CANT)
     const ready = navigator.serviceWorker.ready
     try {
       await navigator.serviceWorker.register('/sw.js')
@@ -140,7 +156,7 @@ function worker(): Promise<ServiceWorker> {
   })
   return workerP
 }
-if (supported())
+if ('serviceWorker' in navigator)
   navigator.serviceWorker.addEventListener('controllerchange', () => (workerP = null))
 
 interface Answer {
@@ -156,14 +172,13 @@ function ask(w: ServiceWorker, message: object): Promise<Answer> {
   return within(answer, 90_000).finally(() => port1.close())
 }
 
-class NoRoom extends Error {}
+export class NoRoom extends Error {}
 const noRoom = (e: unknown): boolean =>
   e instanceof NoRoom || (e as Error | null)?.name === 'QuotaExceededError'
 
 /** Picture servers whose pictures can't be read, only kept (found out as we go). */
 const closed = new Set<string>()
 
-/** Saves one picture and makes sure it really is one. Returns its size (0: can't be known). */
 async function keepPicture(r: Reader, picture: string, key: string): Promise<number> {
   const url = r.image(picture)
   const host = new URL(url, location.href).host
@@ -202,13 +217,6 @@ function isPicture(key: string): Promise<boolean> {
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 const online = (): boolean => navigator.onLine !== false
 
-/** Deletes these chapters' pictures (or series' covers). */
-async function deletePages(dirs: string[]): Promise<void> {
-  const gone = new Set(dirs)
-  const c = await caches.open(PAGES)
-  for (const key of await c.keys())
-    if (gone.has(new URL(key.url).pathname.split('/')[2])) await c.delete(key)
-}
 
 /** A series' cover, so it shows without the internet too. */
 async function keepCover(r: Reader, seriesUrl: string): Promise<void> {
@@ -217,10 +225,9 @@ async function keepCover(r: Reader, seriesUrl: string): Promise<void> {
     store.progressGet(seriesUrl)?.cover ||
     store.seriesCached(seriesUrl)?.cover
   if (!cover) return
-  const key = pageKey(await dirOf(seriesUrl), 'cover')
-  const c = await caches.open(PAGES)
-  if (await c.match(key, { ignoreVary: true })) return
-  await keepPicture(r, cover, key).catch(() => c.delete(key))
+  const dir = await dirOf(seriesUrl)
+  if (await shelf.has(dir, 'cover')) return
+  await shelf.keep(r, cover, dir, 'cover', '').catch(() => shelf.dropPicture(dir, 'cover'))
 }
 
 async function run(r: Reader, i: DownloadItem): Promise<void> {
@@ -237,7 +244,7 @@ async function run(r: Reader, i: DownloadItem): Promise<void> {
   })
   let failure: unknown = null
   try {
-    await worker()
+    await shelf.ready()
     let pages: string[] = []
     for (const u of i.urls) {
       try {
@@ -258,7 +265,7 @@ async function run(r: Reader, i: DownloadItem): Promise<void> {
         const n = next++
         for (let attempt = 1; ; attempt++) {
           try {
-            bytes += await keepPicture(r, pages[n], pageKey(i.dir, files[n]))
+            bytes += await shelf.keep(r, pages[n], i.dir, files[n], i.referer)
             break
           } catch (e) {
             if (noRoom(e) || attempt === TRIES || !online()) {
@@ -285,7 +292,7 @@ async function run(r: Reader, i: DownloadItem): Promise<void> {
   } catch (e) {
     failure = e
   }
-  await deletePages([i.dir])
+  await shelf.dropPages([i.dir])
   const now = (await all()).get(i.id)
   if (now?.status !== 'downloading') return
   if (failure === null || !online())
@@ -384,12 +391,11 @@ export async function remove(ids: string[]): Promise<void> {
     others?.postMessage(last)
   }
   if (!supported()) return
-  const chapters = await caches.open(CHAPTERS)
-  for (const i of gone) await chapters.delete(infoKey(i.dir))
+  for (const i of gone) await shelf.dropInfo(i.dir)
   const dirs = gone.map((i) => i.dir)
   for (const url of new Set(gone.map((i) => i.seriesUrl)))
     if (![...map.values()].some((i) => i.seriesUrl === url)) dirs.push(await dirOf(url))
-  await deletePages(dirs)
+  await shelf.dropPages(dirs)
 }
 
 export async function cancel(id: string): Promise<void> {
@@ -405,15 +411,54 @@ export function setPaused(on: boolean): boolean {
 
 /** Where a saved series' cover is. */
 export const coverKey = async (seriesUrl: string): Promise<string> =>
-  pageKey(await dirOf(seriesUrl), 'cover')
+  shelf.url(await dirOf(seriesUrl), 'cover')
 
-export function startDownloads(r: Reader): void {
+/** The browser's own storage, shown by the service worker. */
+export const webShelf: Shelf = {
+  supported: () => 'serviceWorker' in navigator && 'caches' in window,
+  ready: async () => {
+    await worker()
+  },
+  infos: async () => {
+    const out: DownloadItem[] = []
+    const c = await caches.open(CHAPTERS)
+    for (const key of await c.keys()) {
+      const i = (await (await c.match(key))?.json().catch(() => null)) as DownloadItem | null
+      if (i) out.push(i)
+    }
+    return out
+  },
+  putInfo: async (i) => {
+    const c = await caches.open(CHAPTERS)
+    await c.put(infoKey(i.dir), new Response(JSON.stringify(i)))
+  },
+  dropInfo: async (dir) => {
+    await (await caches.open(CHAPTERS)).delete(infoKey(dir))
+  },
+  keep: (r, picture, dir, file) => keepPicture(r, picture, pageKey(dir, file)),
+  has: async (dir, file) =>
+    !!(await (await caches.open(PAGES)).match(pageKey(dir, file), { ignoreVary: true })),
+  dropPicture: async (dir, file) => {
+    await (await caches.open(PAGES)).delete(pageKey(dir, file))
+  },
+  dropPages: async (dirs) => {
+    const gone = new Set(dirs)
+    const c = await caches.open(PAGES)
+    for (const key of await c.keys())
+      if (gone.has(new URL(key.url).pathname.split('/')[2])) await c.delete(key)
+  },
+  url: pageKey
+}
+let shelf: Shelf = webShelf
+
+export function startDownloads(r: Reader, where: Shelf = webShelf): void {
   reader = r
+  shelf = where
   if (!supported()) return
   // (nothing saved, nothing waiting: the service worker isn't needed)
   void list().then((l) => {
     if (l.length === 0) return
-    void worker().catch(() => undefined)
+    void shelf.ready().catch(() => undefined)
     void pump()
   })
   window.addEventListener('online', () => void pump())

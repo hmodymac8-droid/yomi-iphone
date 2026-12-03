@@ -11,7 +11,7 @@ import NewChapters from './components/NewChapters'
 import QuickOpen from './components/QuickOpen'
 import Stats from './components/Stats'
 import type { OpenChapter, OpenSeries } from './lib'
-import { IS_WEB, STARTS_OFFLINE } from './lib'
+import { IS_PHONE, IS_WEB, STARTS_OFFLINE } from './lib'
 import type { MiniSession, SiteHealth, SourceInfo, UpdateStatus } from '../../preload/index.d'
 import logo from './assets/yomi-logo.png'
 import { Icon } from './components/Icon'
@@ -126,7 +126,9 @@ function MiniTitleBar({ onReturn }: { onReturn: () => void }): React.JSX.Element
 }
 
 /** The screens the web version has (the others need the Windows app: adding sites, site checks…). */
-const WEB_SCREENS: string[] = ['browse', 'new', 'following', 'downloads', 'settings']
+const WEB_SCREENS: string[] = IS_PHONE
+  ? ['browse', 'new', 'following', 'downloads', 'sites', 'settings'] // (the iPhone app adds and removes sites)
+  : ['browse', 'new', 'following', 'downloads', 'settings']
 
 function AppInner({ mini }: { mini: boolean }): React.JSX.Element {
   // The open screen is kept in this window's session storage, so if the screen ever restarts (a crash, low memory)

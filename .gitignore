@@ -15,3 +15,4 @@ dist-web
 web-data
 # downloaded by the app: see web/files
 /resources/translation-models/
+dist-phone

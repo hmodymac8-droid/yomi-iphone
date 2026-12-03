@@ -1,0 +1,104 @@
+name: iPhone build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    # Capacitor 9 needs Xcode 27; macos-latest / macos-26 only ship Xcode 26.x.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Pick Xcode 27
+        run: |
+          if [ -d /Applications/Xcode_27.1.app ]; then
+            XCODE=/Applications/Xcode_27.1.app
+          else
+            XCODE=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -n 1)
+          fi
+          if [ -z "$XCODE" ] || [ ! -d "$XCODE" ]; then
+            echo "No Xcode 27 on this runner" >&2
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+
+      # --ignore-scripts: postinstall runs electron-builder, which the phone build does not need.
+      - name: Install packages
+        run: npm ci --ignore-scripts
+
+      - name: Build the phone web app
+        run: npm run build:phone
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+
+      - name: Copy web app into the iOS project
+        run: npx cap sync ios
+
+      - name: Read version
+        id: version
+        run: |
+          VERSION=$(node -p "require('./package.json').version.split('-')[0]")
+          echo "marketing=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "Version $VERSION build ${{ github.run_number }}"
+
+      - name: Build (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ios \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            MARKETING_VERSION="${{ steps.version.outputs.marketing }}" \
+            CURRENT_PROJECT_VERSION="${{ steps.version.outputs.build }}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          APP=build/ios/Build/Products/Release-iphoneos/App.app
+          test -d "$APP" || { echo "App.app not found" >&2; exit 1; }
+          PLIST="$APP/Info.plist"
+          SHORT=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST")
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PLIST")
+          test -n "$SHORT" || { echo "CFBundleShortVersionString missing" >&2; exit 1; }
+          test "$SHORT" = "${{ steps.version.outputs.marketing }}" || { echo "Unexpected version $SHORT" >&2; exit 1; }
+          test -f "$APP/public/index.html" || { echo "public/index.html missing from App.app" >&2; exit 1; }
+          echo "Yomi $SHORT ($BUILD)"
+          rm -rf Payload Yomi.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry Yomi.ipa Payload
+          ls -lh Yomi.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Yomi-${{ steps.version.outputs.marketing }}-${{ steps.version.outputs.build }}
+          path: Yomi.ipa
+          retention-days: 30
+          if-no-files-found: error

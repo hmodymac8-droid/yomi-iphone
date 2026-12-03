@@ -984,7 +984,9 @@ select { cursor: pointer; }
 [dir='rtl'] input[dir='ltr'] { text-align: left; }
 
 /* Web version: what only the Windows app can do is hidden (adding sites, site list and checks, mini window) */
-.web [data-desktop], .web .addsite, .web .sitedir, .web .sitesbar, .web .updbar, .web .stage { display: none !important; }
+.web [data-desktop], .web:not(.phone) .addsite, .web:not(.phone) .sitedir, .web:not(.phone) .sitesbar, .web .updbar, .web:not(.phone) .stage { display: none !important; }
+/* The iPhone app adds sites itself; what still needs the Windows app stays hidden */
+.phone [data-nophone] { display: none !important; }
 
 /* Narrow windows and phones: the title and the filters stack instead of running past the edge */
 @media (max-width: 900px) {
@@ -1091,4 +1093,20 @@ select { cursor: pointer; }
 @media (max-width: 760px) {
   .navitem[data-screen='new'] { position: relative; }
   .navitem[data-screen='new'] .n { display: block; position: absolute; top: 50%; inset-inline-start: 9px; min-width: 15px; margin-top: -17px; padding: 0 4px; border-radius: 8px; background: var(--primary); color: var(--primary-foreground); font-size: 9px; font-weight: 700; line-height: 15px; text-align: center; pointer-events: none; }
+}
+
+/* ---------- the iPhone app ---------- */
+/* clear of the notch, the rounded corners and the home bar; no grey flash when a button is tapped; 16px fields, so typing doesn't zoom in */
+/* (the strip under the clock stays dark in both themes: the iPhone shows its clock in white) */
+.phone #root { box-sizing: border-box; padding-top: env(safe-area-inset-top); background: #0b0b0b; }
+.phone .app { padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
+.phone, .phone body { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+.phone input, .phone select, .phone textarea { font-size: 16px; }
+@media (max-width: 700px) {
+  .phone .addsite { flex-direction: column; align-items: stretch; gap: 12px; padding: 18px 0; }
+  .phone .addsite p { max-width: none; }
+  .phone .addsite .add { max-width: none; }
+  .phone .addsite .add input, .phone .addsite .add button { height: 44px; }
+  .phone .sitedir { padding: 16px; }
+  .phone .sitepick { padding: 9px 12px; }
 }

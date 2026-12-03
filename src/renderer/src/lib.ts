@@ -5,10 +5,19 @@ const webImage = (globalThis as { yomiWebImage?: (img: string, referer: string) 
 
 /** True in the web version (the browser): Windows-only features are hidden (see also [data-desktop] in main.css). */
 export const IS_WEB = (globalThis as { api?: { isWeb?: boolean } }).api?.isWeb === true
+/** True in the iPhone app (the web version's screens, which also add sites and read them itself). */
+export const IS_PHONE = (globalThis as { api?: { isPhone?: boolean } }).api?.isPhone === true
 
 /** Chapters saved in the browser (src/web/downloads.ts); the Windows app leaves it unset. */
 const webSaved = (
-  globalThis as { yomiSaved?: { any(): boolean; cover(seriesUrl: string): Promise<string> } }
+  globalThis as {
+    yomiSaved?: {
+      any(): boolean
+      cover(seriesUrl: string): Promise<string>
+      /** Where a saved page is shown from (the iPhone app keeps them as files). */
+      page?(dir: string, file: string): string
+    }
+  }
 ).yomiSaved
 /** On the web: opened without the internet, with chapters to read. */
 export const STARTS_OFFLINE = IS_WEB && navigator.onLine === false && webSaved?.any() === true
@@ -42,13 +51,19 @@ export const chapterKey = (title: string): string => title.toLowerCase().replace
 
 /** URL of a saved page (served from disk by the main process; on the web by the service worker). */
 export function localPage(item: { dir: string }, file: string): string {
+  if (webSaved?.page) return webSaved.page(item.dir, file)
   if (IS_WEB) return `/saved/${item.dir}/${file}`
   return `mr-img://local/?f=${encodeURIComponent(item.dir + '/' + file)}`
 }
 
 /** Local pages are used as-is; remote ones go through the Referer-adding proxy. */
 export function pageSrc(page: string, referer: string): string {
-  return page.startsWith('mr-img://local/') || page.startsWith('/saved/') ? page : proxied(page, referer)
+  return page.startsWith('mr-img://local/') ||
+    page.startsWith('/saved/') ||
+    page.startsWith('yomi-img://saved/') ||
+    page.startsWith('/dev-saved/')
+    ? page
+    : proxied(page, referer)
 }
 
 /** If the full-size cover fails to load, swap in the small thumbnail we scanned (once). */

@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import GenreProgress from './GenreProgress'
 import DeleteSite from './DeleteSite'
-import type { SiteHealth, SiteWatchSite, SiteWatchStatus, SourceInfo } from '../../../preload/index.d'
+import type {
+  SiteHealth,
+  SiteWatchSite,
+  SiteWatchStatus,
+  SourceInfo
+} from '../../../preload/index.d'
 import { ago, num, t } from '../i18n'
+import { IS_PHONE } from '../lib'
 
 type Level = 'ok' | 'warn' | 'fail' | 'unknown'
 
@@ -26,7 +32,12 @@ export function levelOf(h: SiteHealth | undefined): Level {
   return 'ok'
 }
 
-const LABEL: Record<Level, string> = { ok: 'Working', warn: 'Needs a look', fail: 'Broken', unknown: 'Not checked yet' }
+const LABEL: Record<Level, string> = {
+  ok: 'Working',
+  warn: 'Needs a look',
+  fail: 'Broken',
+  unknown: 'Not checked yet'
+}
 
 /** What the daily check found, in your language (the step's name too; its technical detail stays as the site gave it). */
 function whyText(x: SiteWatchSite): string {
@@ -36,6 +47,93 @@ function whyText(x: SiteWatchSite): string {
 }
 
 export default function Sites({ onBack }: { onBack: () => void }): React.JSX.Element {
+  return IS_PHONE ? <PhoneSites onBack={onBack} /> : <PcSites onBack={onBack} />
+}
+
+/** The iPhone's Sites screen: just your sites, their titles, and fetching or deleting one (no daily check there). */
+function PhoneSites({ onBack }: { onBack: () => void }): React.JSX.Element {
+  const [sources, setSources] = useState<SourceInfo[]>([])
+  const [deleting, setDeleting] = useState<SourceInfo | null>(null)
+  const refresh = useCallback((): Promise<void> => window.api.listSources().then(setSources), [])
+  useEffect(() => {
+    const first = setTimeout(() => void refresh(), 0)
+    const t = setInterval(() => void refresh(), 4000) // titles keep arriving while a scan runs
+    return () => {
+      clearTimeout(first)
+      clearInterval(t)
+    }
+  }, [refresh])
+  const remove = async (s: SourceInfo): Promise<void> => {
+    setDeleting(null)
+    await window.api.removeSite(s.id)
+    void refresh()
+  }
+  return (
+    <div className="series">
+      <div className="pagehead">
+        <div>
+          <h1>{t('Sites')}</h1>
+          <p>
+            {t('{n} sites · {titles} titles merged.', {
+              n: num(sources.length),
+              titles: num(sources.reduce((n, s) => n + s.count, 0))
+            })}
+          </p>
+        </div>
+        <div className="pageact">
+          <button className="primary" onClick={onBack}>
+            {t('Add site')}
+          </button>
+        </div>
+      </div>
+      {sources.length === 0 && (
+        <div className="hint">{t('No sites yet. Add one from the main screen.')}</div>
+      )}
+      {sources.map((s) => (
+        <div className="siterow" key={s.id}>
+          <div className="sitehead">
+            <div className="sitename">
+              <b>{s.name}</b>
+              <span className="sub">
+                {s.baseUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')}
+              </span>
+            </div>
+            <span className="sub">
+              {t('{n} titles', { n: num(s.count) })}
+              {s.crawling ? ` · ${t('scanning…')}` : ''}
+            </span>
+            <span className="grow" />
+            {!s.fixed && (
+              <button
+                className="mini"
+                disabled={s.crawling}
+                onClick={() => void window.api.crawl(s.id)}
+              >
+                {t('Re-scan titles')}
+              </button>
+            )}
+            <button
+              className="mini danger"
+              title={t('Delete this site from Yomi')}
+              onClick={() => setDeleting(s)}
+            >
+              {t('Delete')}
+            </button>
+          </div>
+        </div>
+      ))}
+      {deleting && (
+        <DeleteSite
+          site={deleting}
+          onKeep={() => setDeleting(null)}
+          onDelete={() => void remove(deleting)}
+        />
+      )}
+    </div>
+  )
+}
+
+function PcSites({ onBack }: { onBack: () => void }): React.JSX.Element {
   const [all, setSources] = useState<SourceInfo[]>([])
   const sources = all.filter((s) => !s.hidden)
   const hiddenCount = all.length - sources.length
@@ -72,7 +170,9 @@ export default function Sites({ onBack }: { onBack: () => void }): React.JSX.Ele
     }
   }
 
-  const [gstat, setGstat] = useState<Awaited<ReturnType<typeof window.api.genreStatus>> | null>(null)
+  const [gstat, setGstat] = useState<Awaited<ReturnType<typeof window.api.genreStatus>> | null>(
+    null
+  )
   const refreshGenres = (): void => void window.api.genreStatus().then(setGstat)
   useEffect(() => {
     refreshGenres()
@@ -95,7 +195,9 @@ export default function Sites({ onBack }: { onBack: () => void }): React.JSX.Ele
 
   const anyBusy = Object.values(busy).some(Boolean) || !!watch?.progress
   const order: Record<Level, number> = { fail: 0, warn: 1, unknown: 2, ok: 3 }
-  const rows = [...sources].sort((a, b) => order[levelOf(health[a.id])] - order[levelOf(health[b.id])])
+  const rows = [...sources].sort(
+    (a, b) => order[levelOf(health[a.id])] - order[levelOf(health[b.id])]
+  )
 
   return (
     <div className="series">
@@ -108,7 +210,9 @@ export default function Sites({ onBack }: { onBack: () => void }): React.JSX.Ele
               n: num(sources.length),
               titles: num(sources.reduce((n, s) => n + s.count, 0))
             })}{' '}
-            {t("Re-check tests a site like you would use it: title list, a chapter list, a chapter's pages and one image.")}
+            {t(
+              "Re-check tests a site like you would use it: title list, a chapter list, a chapter's pages and one image."
+            )}
           </p>
         </div>
         <div className="pageact">
@@ -132,7 +236,9 @@ export default function Sites({ onBack }: { onBack: () => void }): React.JSX.Ele
           )}
         </div>
       )}
-      {sources.length === 0 && <div className="hint">{t('No sites yet. Add one from the main screen.')}</div>}
+      {sources.length === 0 && (
+        <div className="hint">{t('No sites yet. Add one from the main screen.')}</div>
+      )}
       {rows.map((s) => {
         const h = health[s.id]
         const level = levelOf(h)
@@ -143,7 +249,9 @@ export default function Sites({ onBack }: { onBack: () => void }): React.JSX.Ele
               <span className={'dot ' + level} title={t(LABEL[level])} />
               <div className="sitename">
                 <b>{s.name}</b>
-                <span className="sub">{s.baseUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span>
+                <span className="sub">
+                  {s.baseUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')}
+                </span>
               </div>
               <span className={'lvl ' + level}>{t(LABEL[level])}</span>
               <DayStrip days={watch?.sites[s.id]?.days} />
@@ -169,54 +277,79 @@ export default function Sites({ onBack }: { onBack: () => void }): React.JSX.Ele
               <button className="mini" onClick={() => setOpen((o) => ({ ...o, [s.id]: !o[s.id] }))}>
                 {open[s.id] ? t('Hide details') : t('Details')}
               </button>
-              <button className="mini" disabled={s.crawling} onClick={() => void window.api.crawl(s.id)}>
+              <button
+                className="mini"
+                disabled={s.crawling}
+                onClick={() => void window.api.crawl(s.id)}
+              >
                 {t('Re-scan titles')}
               </button>
               <button
                 className="mini"
                 disabled={!!gstat && Object.values(gstat.sites).some((x) => x.running)}
-                title={t("Read this site's genre pages now, so its titles can be filtered by genre")}
-                onClick={() => void window.api.genreScanNow(s.id).then(() => setTimeout(refreshGenres, 800))}
+                title={t(
+                  "Read this site's genre pages now, so its titles can be filtered by genre"
+                )}
+                onClick={() =>
+                  void window.api.genreScanNow(s.id).then(() => setTimeout(refreshGenres, 800))
+                }
               >
                 {t('Read genres')}
               </button>
               <button className="mini on" disabled={!!busy[s.id]} onClick={() => void check(s.id)}>
                 {busy[s.id] ? t('Checking…') : t('Re-check')}
               </button>
-              <button className="mini danger" title={t('Delete this site from Yomi')} onClick={() => setDeleting(s)}>
+              <button
+                className="mini danger"
+                title={t('Delete this site from Yomi')}
+                onClick={() => setDeleting(s)}
+              >
                 {t('Delete')}
               </button>
             </div>
-            {watch?.sites[s.id] && (watch.sites[s.id].cause !== 'ok' || watch.sites[s.id].fixed) && (
-              <div className={'whyline ' + level}>
-                {watch.sites[s.id].fixed && <b>{t('Fixed by itself:')} </b>}
-                {whyText(watch.sites[s.id])}
-                {watch.sites[s.id].brokeAt && level === 'fail' && (
-                  <span className="sub"> · {t('broken since {when}', { when: ago(watch.sites[s.id].brokeAt!) })}</span>
-                )}
-              </div>
-            )}
+            {watch?.sites[s.id] &&
+              (watch.sites[s.id].cause !== 'ok' || watch.sites[s.id].fixed) && (
+                <div className={'whyline ' + level}>
+                  {watch.sites[s.id].fixed && <b>{t('Fixed by itself:')} </b>}
+                  {whyText(watch.sites[s.id])}
+                  {watch.sites[s.id].brokeAt && level === 'fail' && (
+                    <span className="sub">
+                      {' '}
+                      · {t('broken since {when}', { when: ago(watch.sites[s.id].brokeAt!) })}
+                    </span>
+                  )}
+                </div>
+              )}
             {open[s.id] && (
               <div className="sitebody">
                 <div className="sub">
                   {opens > 0
                     ? h!.lastAt
-                      ? t('Your last {n} series opens: {ok} fine, {cut} cut short, {failed} failed (latest {when})', {
-                          n: num(opens),
-                          ok: num(h!.ok),
-                          cut: num(h!.incomplete),
-                          failed: num(h!.failed),
-                          when: ago(h!.lastAt)
-                        })
-                      : t('Your last {n} series opens: {ok} fine, {cut} cut short, {failed} failed', {
-                          n: num(opens),
-                          ok: num(h!.ok),
-                          cut: num(h!.incomplete),
-                          failed: num(h!.failed)
-                        })
+                      ? t(
+                          'Your last {n} series opens: {ok} fine, {cut} cut short, {failed} failed (latest {when})',
+                          {
+                            n: num(opens),
+                            ok: num(h!.ok),
+                            cut: num(h!.incomplete),
+                            failed: num(h!.failed),
+                            when: ago(h!.lastAt)
+                          }
+                        )
+                      : t(
+                          'Your last {n} series opens: {ok} fine, {cut} cut short, {failed} failed',
+                          {
+                            n: num(opens),
+                            ok: num(h!.ok),
+                            cut: num(h!.incomplete),
+                            failed: num(h!.failed)
+                          }
+                        )
                     : t('No series opened from this site yet.')}
                   {h?.lastError && h.failed > 0 && (
-                    <span className="bad"> · {t('last error: {error}', { error: h.lastError })}</span>
+                    <span className="bad">
+                      {' '}
+                      · {t('last error: {error}', { error: h.lastError })}
+                    </span>
                   )}
                 </div>
                 {h?.availability && h.availability !== 'ok' && (
@@ -238,14 +371,17 @@ export default function Sites({ onBack }: { onBack: () => void }): React.JSX.Ele
                       .reverse()
                       .map((ev) => (
                         <div key={ev.at + ev.reason}>
-                          {ago(ev.at)} · {t(ev.availability === 'ok' ? 'back up' : ev.availability)} · {ev.reason}
+                          {ago(ev.at)} · {t(ev.availability === 'ok' ? 'back up' : ev.availability)}{' '}
+                          · {ev.reason}
                         </div>
                       ))}
                   </div>
                 )}
                 {h?.check ? (
                   <>
-                    <div className="sub">{t('Last re-check {when}:', { when: ago(h.check.at) })}</div>
+                    <div className="sub">
+                      {t('Last re-check {when}:', { when: ago(h.check.at) })}
+                    </div>
                     {h.check.steps.map((st) => (
                       <div className="step" key={st.name}>
                         <span className={'dot small ' + st.status} />
@@ -263,7 +399,13 @@ export default function Sites({ onBack }: { onBack: () => void }): React.JSX.Ele
           </div>
         )
       })}
-      {deleting && <DeleteSite site={deleting} onKeep={() => setDeleting(null)} onDelete={() => void remove(deleting)} />}
+      {deleting && (
+        <DeleteSite
+          site={deleting}
+          onKeep={() => setDeleting(null)}
+          onDelete={() => void remove(deleting)}
+        />
+      )}
     </div>
   )
 }
@@ -330,7 +472,11 @@ function WatchSummary({ watch }: { watch: SiteWatchStatus | null }): React.JSX.E
 }
 
 /** The last 14 days of a site, one square a day (oldest left). */
-function DayStrip({ days }: { days?: { d: string; o: 'ok' | 'warn' | 'fail' }[] }): React.JSX.Element | null {
+function DayStrip({
+  days
+}: {
+  days?: { d: string; o: 'ok' | 'warn' | 'fail' }[]
+}): React.JSX.Element | null {
   if (!days || days.length === 0) return null
   const word = { ok: 'worked', warn: 'half worked', fail: 'broken' }
   return (
