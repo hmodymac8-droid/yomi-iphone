@@ -4,7 +4,7 @@ import { seriesKey } from '../readerSettings'
 import { useEffect, useRef, useState } from 'react'
 import type { DownloadItem, DownloadRequest, FollowInfo, ProgressRecord, SeriesDetail, SiteSpeed } from '../../../preload/index.d'
 import { createShareLink, type ShareInfo } from '../shareCard'
-import { IS_WEB, OpenChapter, OpenSeries, chapterKey, chapterNumber as numberInTitle, fallbackCover, pageSrc, coverSrc, readingLang } from '../lib'
+import { IS_PHONE, IS_WEB, OpenChapter, OpenSeries, chapterKey, chapterNumber as numberInTitle, fallbackCover, pageSrc, coverSrc, readingLang } from '../lib'
 import AniListLinkPanel from './AniListLink'
 import { SimilarRow } from './Similar'
 import { MalLine } from './Mal'
@@ -480,10 +480,11 @@ export default function Series({ series, onBack, onRead, onOpen, backLabel }: Pr
     )
   }, [target?.url, offline, referer])
   const unread = list.filter((c) => !readSet.has(c.url))
-  // On the web: the next ten to read, from where you are, that aren't saved or waiting yet (there is no "all": it would
-  // be a lot for a phone, and for the sites).
+  // On the website: the next ten to read, from where you are, that aren't saved or waiting yet (there is no "all": a
+  // browser keeps little). The iPhone app saves real files, so it has "unread" and "all" like the Windows app.
+  const manyDownloads = !IS_WEB || IS_PHONE
   const from = resume ? list.indexOf(resume) : lastIdx >= 0 ? lastIdx - 1 : list.length - 1
-  const nextUnsaved = IS_WEB
+  const nextUnsaved = !manyDownloads
     ? list
         .slice(0, from + 1)
         .reverse()
@@ -665,7 +666,7 @@ export default function Series({ series, onBack, onRead, onOpen, backLabel }: Pr
               </button>
             </div>
           )}
-          {detail && !offline && list.length > 0 && !IS_WEB && (
+          {detail && !offline && list.length > 0 && manyDownloads && (
             <div className="resume">
               <button className="mini big" onClick={() => downloadMany(unread, 'unread')}>
                 {t('⬇ Download unread ({n})', { n: num(unread.length) })}

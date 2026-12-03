@@ -25,6 +25,9 @@ import {
 } from '../readerSettings'
 
 // Page width control: 480 to 1100 px in steps of 80 (Ctrl + wheel and the + / - keys use the same steps).
+/** A touch screen (a phone or tablet): no mouse to bring the bar back, so a tap or scrolling up does. */
+const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+
 const WMIN = 480
 const WMAX = 1100
 const WSTEP = 80
@@ -359,13 +362,25 @@ export default function Reader({
   const barHover = useRef(false)
   const hideTimer = useRef<number | undefined>(undefined)
   const lastTop = useRef(0)
+  const upFrom = useRef(0) // (touch: how far down you had scrolled before scrolling back up)
   const showBar = (): void => {
     setBarVisible(true)
     if (compact) return
     window.clearTimeout(hideTimer.current)
-    hideTimer.current = window.setTimeout(() => {
-      if (!barHover.current) setBarVisible(false)
-    }, 2200)
+    hideTimer.current = window.setTimeout(
+      () => {
+        if (!barHover.current) setBarVisible(false)
+      },
+      TOUCH ? 4000 : 2200
+    )
+  }
+  /** Touch: a tap on the page shows the bar, or hides it if it is showing. */
+  const tapBar = (e: React.MouseEvent<HTMLElement>): void => {
+    if (!TOUCH || (e.target as HTMLElement).closest('button, a, input')) return
+    if (barVisible) {
+      window.clearTimeout(hideTimer.current)
+      setBarVisible(false)
+    } else showBar()
   }
   // Reading time for your stats: counted while the reader is on screen and you used it in the last 90 s
   // (scrolling, the mouse, a key) or auto-scroll is running. Reported every 30 s.
@@ -810,6 +825,11 @@ export default function Reader({
         window.clearTimeout(hideTimer.current)
         setBarVisible(false)
       }
+      if (el.scrollTop > upFrom.current) upFrom.current = el.scrollTop
+      else if (TOUCH && el.scrollTop < upFrom.current - 60) {
+        upFrom.current = el.scrollTop
+        showBar()
+      }
       lastTop.current = el.scrollTop
     }
     if (!el || restoring.current || mode !== 'webtoon' || pages.length === 0) return
@@ -1032,6 +1052,8 @@ export default function Reader({
     const leftIsNext = dir === 'rtl'
     if (x < 0.33) (leftIsNext ? nextPage : prevPage)()
     else if (x > 0.67) (leftIsNext ? prevPage : nextPage)()
+    else if (TOUCH)
+      tapBar(e) // (the middle of the page shows the bar on a phone)
     else nextPage()
   }
 
@@ -1171,8 +1193,12 @@ export default function Reader({
         >
           <Icon name={rtl ? 'left' : 'right'} />
         </button>
-        <span className="vdiv" />
-        <div className="widthctl" title={t('Page width (- / + keys, or Ctrl + wheel)')}>
+        <span className="vdiv" data-nophone />
+        <div
+          className="widthctl"
+          data-nophone
+          title={t('Page width (- / + keys, or Ctrl + wheel)')}
+        >
           <button
             className="iconbtn"
             onClick={() => setZoom((z) => clampW(z - WSTEP))}
@@ -1193,6 +1219,7 @@ export default function Reader({
         </div>
         <button
           className="iconbtn"
+          data-nophone
           title={t('Zoom in on a page (Z). Scroll to zoom, drag to move')}
           aria-label={t('Zoom in on a page')}
           onClick={() => setLens((l) => (l ? null : { ...mouse.current }))}
@@ -1569,6 +1596,7 @@ export default function Reader({
           className={`reader bg-${bg}`}
           ref={scroller}
           onScroll={onScroll}
+          onClick={mode === 'webtoon' ? tapBar : undefined}
           onWheel={onWheel}
           style={{ '--pagefilter': pageFilter } as React.CSSProperties}
         >
