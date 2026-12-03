@@ -286,6 +286,19 @@ export const phoneApi: MangaApi & { isWeb: true; isPhone: true } = {
   ...webApi,
   isPhone: true,
 
+  // A title opens from the site you last read it on, else from a site in the language chosen on Discover (Arabic
+  // chosen: an Arabic site, never an English one while an Arabic one has it); that language's sites are listed first.
+  seriesStart: async (_title, entries, lang) => {
+    const langOf = new Map((await sites.allSites()).map((s) => [s.id, s.lang]))
+    const mine = (e: { sourceId: string }): boolean => langOf.get(e.sourceId) === lang
+    const ordered = [...entries.filter(mine), ...entries.filter((e) => !mine(e))]
+    const read = entries
+      .map((e) => store.progressGet(e.url))
+      .filter((p) => p !== null)
+      .sort((a, b) => b.updatedAt - a.updatedAt)[0]
+    return { entries: ordered, start: read?.seriesUrl ?? ordered[0]?.url ?? '', speeds: {} }
+  },
+
   // ---- sites ----
   listSources: async () =>
     Promise.all(
